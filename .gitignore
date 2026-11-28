@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+.streamlit/secrets.toml
+# הקובץ הלא-דחוס גדול מדי (70MB). בפרויקט נשמר רק data/olim_final.csv.gz
+data/*.csv
