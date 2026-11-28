@@ -6,9 +6,11 @@
 import streamlit as st
 
 from common.style import apply_rtl_style
+from common.theme import apply_theme
 
 st.set_page_config(page_title="מאין ולאן: העלייה לישראל 2015-2025", page_icon="🛬", layout="wide")
 apply_rtl_style()
+apply_theme()
 
 pages = [
     st.Page("views/home.py", title="עמוד פתיחה", icon="🏠", default=True),

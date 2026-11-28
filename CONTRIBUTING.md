@@ -34,7 +34,8 @@ git push origin q1-socioeconomic
 | `common/data.py` | `load_olim()`: טבלת העולים (נטענת פעם אחת ונשמרת במטמון) |
 | `common/filters.py` | `sidebar_filters(df, key_prefix)`: מסנני שנה, מין וגיל לסרגל הצד |
 | `common/constants.py` | `EVENTS` (אירועים עולמיים), `COLUMN_LABELS` (שמות עמודות בעברית) |
-| `common/style.py` | עיצוב ימין-לשמאל (מופעל כבר ב-`app.py`) |
+| `common/style.py` | עיצוב ימין-לשמאל וטיפוגרפיה (מופעל כבר ב-`app.py`) |
+| `common/theme.py` | פלטות צבעים, תבנית Plotly ו-`show_chart`, `style_figure`, `top_n_with_other` (ראו [docs/DESIGN_GUIDE.md](docs/DESIGN_GUIDE.md)) |
 
 ## להוסיף עמוד חדש
 

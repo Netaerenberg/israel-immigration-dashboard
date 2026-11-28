@@ -19,7 +19,9 @@ views/
   q2_periphery_clusters.py              # שאלה 2 (מאי)
   q3_trends_over_time.py                # שאלה 3 (נטע)
   q4_prediction.py                      # שאלה 4: חיזוי (תהל ולינוי)
-common/                                 # קוד משותף: טעינת נתונים, מסננים, קבועים, עיצוב
+common/                                 # קוד משותף: נתונים, מסננים, קבועים, עיצוב (theme.py, style.py)
+.streamlit/config.toml                  # צבעי הנושא של Streamlit
+docs/DESIGN_GUIDE.md                    # מדריך העיצוב: כללי הצבע והערוצים של הקורס
 data/olim_final.csv.gz                  # נתוני העולים אחרי איחוד וחיבור למדדי הלמ"ס
 scripts/data_prep/                      # סקריפטי הכנת הנתונים (לתיעוד בדו"ח, לא נדרשים להרצה)
 ```
@@ -34,6 +36,10 @@ scripts/data_prep/                      # סקריפטי הכנת הנתונים
 | 4. חיזוי | `views/q4_prediction.py` | תהל ולינוי |
 
 כללי העבודה המשותפת נמצאים ב-[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## עיצוב
+
+כל התרשימים משתמשים בעיצוב משותף. **חובה לקרוא את [docs/DESIGN_GUIDE.md](docs/DESIGN_GUIDE.md) לפני שמוסיפים תרשים.**
 
 ## הנתונים
 
