@@ -33,7 +33,7 @@ scripts/data_prep/                      # סקריפטי הכנת הנתונים
 | 3. שינויים לאורך זמן | `views/q3_trends_over_time.py` | נטע |
 | 4. חיזוי | `views/q4_prediction.py` | תהל ולינוי |
 
-כל אחת עובדת בקובץ של השאלה שלה, כך שאין חפיפה בין העריכות. כללי העבודה המשותפת נמצאים ב-[CONTRIBUTING.md](CONTRIBUTING.md).
+כללי העבודה המשותפת נמצאים ב-[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## הנתונים
 
