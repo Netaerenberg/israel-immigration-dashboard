@@ -6,14 +6,15 @@
 //    לשיעור כלל האוכלוסייה באשכול, בסולם מתפצל סביב 1 (log2, סימטרי).
 // 2. בורר תקופה לפי מדד הלמ"ס: 2015-2019 לפי מדד 2015, ו-2020-2025 לפי מדד 2020.
 //    כל עולה מקבל את אשכול היישוב כפי שהיה בעת עלייתו, ומושווה לאוכלוסייה לפי אותו מדד.
-// 3. תא עם פחות מ-30 עולים מסומן בקווים אלכסוניים (היחס לא יציב), ולא נצבע.
-// 4. לחיצה על תא מציגה את כל יישובי הקליטה של הארץ לאורך ערך המדד, ויישובי האשכול
-//    שנבחר מודגשים (Popout). השאר באפור.
+// 3. תא מסומן בקווים אלכסוניים (לא יציב) רק כשגם מספר העולים בפועל וגם המספר הצפוי לפי
+//    האוכלוסייה נמוכים מ-30. כשאחד מהם גבוה, היחס או הפער מהצפוי מבוססים דיים.
+// 4. לחיצה על תא מציגה את כל יישובי הקליטה של הארץ לאורך ערך המדד, ויישובי האשכול שנבחר
+//    מודגשים בצבע כהה (Popout), אותו צבע כמו מסגרת התא הנבחר. כתום וכחול שמורים למפת החום.
 import { useEffect, useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
 import QuestionPage from "../components/QuestionPage";
 import Chart from "../components/Chart";
-import { baseOption, xAxisBase, yAxisBase, DIVERGING, HIGHLIGHT, MUTED, CATEGORICAL, GRID } from "../lib/theme";
+import { baseOption, xAxisBase, yAxisBase, DIVERGING, MUTED, CATEGORICAL, GRID } from "../lib/theme";
 import { CLUSTERS, LABELS } from "../lib/constants";
 import type { Oleh } from "../lib/types";
 
@@ -24,7 +25,8 @@ const PERIODS = [
   { index: 2015, years: [2015, 2019] as const, label: "2015-2019 (מדד 2015)" },
   { index: 2020, years: [2020, 2025] as const, label: "2020-2025 (מדד 2020)" },
 ];
-const MIN_N = 30; // מתחת לזה היחס לא יציב (טעות יחסית של כ-1/שורש n)
+const MIN_N = 30; // מתחת לזה (גם בפועל וגם בצפוי) היחס לא יציב (טעות יחסית של כ-1/שורש n)
+const SELECT = "#1F2933"; // צבע הבחירה: מסגרת התא הנבחר והיישובים המודגשים
 const TOP_COUNTRIES = 15;
 const ALL = "כלל העולים";
 const LOG_MAX = 3; // קצה הסולם: פי 8 יותר או פחות
@@ -108,7 +110,9 @@ interface Cell {
   share: number; // שיעור מעולי הארץ
   pop: number; // שיעור מכלל האוכלוסייה
   ratio: number;
+  expected: number; // מספר העולים הצפוי לפי התפלגות האוכלוסייה
 }
+const isUnstable = (c: Cell) => c.n < MIN_N && c.expected < MIN_N;
 
 function Q2Charts({ rows, shares, periodLabel, selected, onSelect }: {
   rows: Oleh[];
@@ -141,7 +145,7 @@ function Q2Charts({ rows, shares, periodLabel, selected, onSelect }: {
         onEvents={{ click: onClick }}
         caption={
           `כחול: הארץ מיוצגת באשכול יותר מחלקו בכלל האוכלוסייה; כתום: פחות. ` +
-          `קווים אלכסוניים: פחות מ-${MIN_N} עולים בתא, היחס לא יציב. לחצו על תא כדי לראות את היישובים. ` +
+          `קווים אלכסוניים: גם בפועל וגם לפי הצפוי פחות מ-${MIN_N} עולים, היחס לא יציב. לחצו על תא כדי לראות את היישובים. ` +
           (missing ? `${missing.toLocaleString("he-IL")} עולים ביישובים שלא הותאמו למדד אינם נכללים.` : "")
         }
       />
@@ -177,7 +181,8 @@ function buildCells(rows: Oleh[], shares: number[]) {
     const tot = sum(arr);
     arr.forEach((n, k) => {
       const share = tot ? n / tot : 0;
-      cells.push({ country: countries[ci], cluster: k + 1, n, share, pop: shares[k], ratio: share / shares[k] });
+      cells.push({ country: countries[ci], cluster: k + 1, n, share, pop: shares[k], ratio: share / shares[k],
+        expected: tot * shares[k] });
     });
   });
   return { countries, cells };
@@ -188,17 +193,17 @@ const times = (r: number) => (r >= 1 ? `פי ${r.toFixed(1)} מהצפוי` : r >
 
 function heatmapOption(countries: string[], cells: Cell[], periodLabel: string, selCountry: string, selCluster: number | null): EChartsOption {
   const point = (c: Cell) => [c.cluster - 1, countries.indexOf(c.country)];
-  const reliable = cells.filter((c) => c.n >= MIN_N);
-  const unstable = cells.filter((c) => c.n < MIN_N);
+  const reliable = cells.filter((c) => !isUnstable(c));
+  const unstable = cells.filter(isUnstable);
   const tooltip = (p: unknown) => {
     const c = (p as { data: { cell: Cell } }).data.cell;
     return `<b>${c.country}</b>, אשכול ${c.cluster}<br/>` +
       `${c.n.toLocaleString("he-IL")} עולים (${pct(c.share)} מעולי הארץ)<br/>` +
-      `באוכלוסייה: ${pct(c.pop)}<br/><b>${times(c.ratio)}</b>` +
-      (c.n < MIN_N ? `<br/><i>פחות מ-${MIN_N} עולים: היחס לא יציב</i>` : "");
+      `באוכלוסייה: ${pct(c.pop)} (צפויים ${Math.round(c.expected).toLocaleString("he-IL")} עולים)<br/><b>${times(c.ratio)}</b>` +
+      (isUnstable(c) ? `<br/><i>מעט עולים בפועל ומעט צפויים: היחס לא יציב</i>` : "");
   };
   const isSel = (c: Cell) => c.country === selCountry && c.cluster === selCluster;
-  const border = (c: Cell) => (isSel(c) ? { borderColor: "#1F2933", borderWidth: 2 } : { borderColor: "#FFFFFF", borderWidth: 1 });
+  const border = (c: Cell) => (isSel(c) ? { borderColor: SELECT, borderWidth: 3 } : { borderColor: "#FFFFFF", borderWidth: 1 });
 
   return {
     ...baseOption(`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה, ${periodLabel}`),
@@ -221,17 +226,17 @@ function heatmapOption(countries: string[], cells: Cell[], periodLabel: string, 
           value: [...point(c), Math.max(-LOG_MAX, Math.min(LOG_MAX, Math.log2(c.ratio)))],
           cell: c, itemStyle: border(c),
         })),
-        emphasis: { itemStyle: { borderColor: "#1F2933", borderWidth: 2 } },
+        emphasis: { itemStyle: { borderColor: SELECT, borderWidth: 3 } },
       },
       {
         type: "heatmap",
-        name: `פחות מ-${MIN_N} עולים`,
+        name: "לא יציב",
         data: unstable.map((c) => ({
           value: [...point(c), 0], cell: c,
           itemStyle: { color: "#FFFFFF", ...border(c),
             decal: { symbol: "rect", color: "#AEB6BF", dashArrayX: [1, 0], dashArrayY: [1.5, 4], rotation: -Math.PI / 4 } },
         })),
-        emphasis: { itemStyle: { borderColor: "#1F2933", borderWidth: 2 } },
+        emphasis: { itemStyle: { borderColor: SELECT, borderWidth: 3 } },
       },
     ],
   } as EChartsOption;
@@ -257,9 +262,9 @@ function stripOption(rows: Oleh[], country: string, cluster: number | null, peri
       name: p.name, value: [p.v, p.n, p.k],
       label: { show: labelTop.has(p.name), formatter: p.name, position: "top" as const, color: "#1F2933", fontSize: 11 },
     })),
-    symbolSize: 8,
+    symbolSize: color === SELECT ? 11 : 8,
     labelLayout: { hideOverlap: true },
-    itemStyle: { color, opacity: color === MUTED ? 0.7 : 0.9 },
+    itemStyle: { color, opacity: color === MUTED ? 0.7 : 0.95 },
   });
 
   return {
@@ -275,7 +280,7 @@ function stripOption(rows: Oleh[], country: string, cluster: number | null, peri
     yAxis: { ...yAxisBase(`${LABELS.n} מ${country === ALL ? "כל הארצות" : country} ביישוב (סולם לוגריתמי)`), type: "log", min: 1,
       axisLine: { show: true, onZero: false, lineStyle: { color: "#9AA5B1" } } },
     series: cluster !== null
-      ? [series(lo, MUTED, "יישובים באשכולות אחרים"), series(hi, HIGHLIGHT, `יישובים באשכול ${cluster}`)]
+      ? [series(lo, MUTED, "יישובים באשכולות אחרים"), series(hi, SELECT, `יישובים באשכול ${cluster}`)]
       : [series(pts, CATEGORICAL[0], "יישובים")],
   } as EChartsOption;
 }
