@@ -1,15 +1,20 @@
 """מכין את קובצי ה-JSON שהאתר טוען (public/data/).
 
-האתר הוא אתר סטטי, ולכן לא טוען את 384 אלף העולים. במקום זה הטבלה מסוכמת
-לפי כל המימדים שהעמודים והמסננים צריכים, וכל שורה בסיכום היא שילוב אחד
-של ערכים עם מספר העולים בו.
+הנתונים נשמרים ברמת העולה הבודד (שורה לכל עולה), במבנה של טבלת עובדות
+וטבלאות ממדים (star schema):
+
+    olim.json       טבלת העובדות: שורה לכל עולה. כל ערך טקסט מוחלף במספר
+                    שמצביע לטבלת ממד, ולכן הקובץ קטן (כ-0.8MB אחרי דחיסה).
+    towns.json      טבלת ממד: יישוב הקליטה, המחוז, ולכל שנת מדד את האשכול
+                    ואת הערך הרציף של מדד הפריפריאליות ושל המדד החברתי-כלכלי.
+    countries.json  טבלת ממד: ארץ המוצא ואזור המוצא.
+    meta.json       מספרים כלליים לעמוד הפתיחה ולמסננים.
+
+האשכול של יישוב זהה לכל העולים שנקלטו בו באותה שנת מדד, ולכן הוא נשמר פעם
+אחת בטבלת היישובים ולא 384 אלף פעם. הסקריפט מוודא את זה.
 
 הרצה (מתיקיית השורש של המאגר):
     python scripts/build_json.py
-
-פלט:
-    public/data/olim_cube.json   הסיכום, בפורמט עמודות (ראו src/lib/types.ts)
-    public/data/meta.json        מספרים כלליים לעמוד הפתיחה ולמסננים
 """
 import json
 from pathlib import Path
@@ -20,55 +25,89 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "data" / "olim_final.csv.gz"
 OUT = ROOT / "public" / "data"
 
-AGE_BAND = 5      # רוחב קבוצת גיל בשנים
-AGE_TOP = 80      # מגיל זה ומעלה: קבוצה אחת ("80+")
-MISSING = 0       # אשכול חסר (יישוב שלא הותאם למדד הלמ"ס) נשמר כ-0
+AGE_BAND = 5      # רוחב קבוצת גיל בשנים (למסנן הגיל)
+AGE_TOP = 80      # מגיל זה ומעלה: קבוצה אחת ("80 ומעלה")
+UNKNOWN_TOWN = "לא ידוע"   # 92 עולים רשומים בלי יישוב קליטה; נשמרים כדי שהסכום יישאר מלא
+
+
+def index_table(df: pd.DataFrame, kind: str) -> dict:
+    """לכל יישוב: {שנת מדד: [אשכול, ערך]}. null כשהיישוב לא הותאם למדד."""
+    year_col, cl_col, val_col = f"{kind}_index_year", f"{kind}_cluster", f"{kind}_value"
+    per = df.groupby(["yeshuv_klita", year_col])[[cl_col, val_col]].agg(["nunique", "first"])
+    assert (per[(cl_col, "nunique")] <= 1).all(), f"ליישוב יש יותר מאשכול {kind} אחד באותה שנת מדד"
+    out: dict = {}
+    for (town, year), row in per.iterrows():
+        cl, val = row[(cl_col, "first")], row[(val_col, "first")]
+        out.setdefault(town, {})[str(int(year))] = (
+            None if pd.isna(cl) else [int(cl), round(float(val), 4)])
+    return out
+
+
+def dump(name: str, obj) -> None:
+    (OUT / name).write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")),
+                            encoding="utf-8")
 
 
 def main() -> None:
     df = pd.read_csv(SRC, encoding="utf-8-sig")
-    df["age_band"] = (df["age"] // AGE_BAND * AGE_BAND).clip(upper=AGE_TOP)
-    for col in ("peri_cluster", "socio_cluster"):
-        df[col] = df[col].fillna(MISSING).astype(int)
+    df["yeshuv_klita"] = df["yeshuv_klita"].fillna(UNKNOWN_TOWN)
 
-    # מילונים: כל ערך טקסט נשמר פעם אחת, ובסיכום מופיע רק המספר שלו
-    countries = df["erez_moza"].value_counts().index.tolist()          # מהשכיחה לנדירה
-    subcont_of = df.groupby("erez_moza")["subcont"].agg(lambda s: s.mode().iat[0])
+    # ממדים, מהשכיח לנדיר (כך גם המספרים הקטנים שכיחים יותר והקובץ נדחס טוב יותר)
+    towns = df["yeshuv_klita"].value_counts().index.tolist()
+    countries = df["erez_moza"].value_counts().index.tolist()
     genders = sorted(df["gender"].dropna().unique().tolist())
-    df["country_id"] = df["erez_moza"].map({c: i for i, c in enumerate(countries)})
-    df["gender_id"] = df["gender"].map({g: i for i, g in enumerate(genders)})
 
-    keys = ["country_id", "year_aliya", "month_aliya", "gender_id", "age_band",
-            "peri_cluster", "socio_cluster"]
-    cube = df.groupby(keys).size().reset_index(name="n")
-    assert cube["n"].sum() == len(df), "הסיכום חייב לכלול את כל העולים"
+    machoz = df.groupby("yeshuv_klita")["machoz"].first()
+    peri, socio = index_table(df, "peri"), index_table(df, "socio")
+    subcont = df.groupby("erez_moza")["subcont"].agg(lambda s: s.mode().iat[0])
 
-    names = {"country_id": "country", "year_aliya": "year", "month_aliya": "month",
-             "gender_id": "gender", "age_band": "ageBand", "peri_cluster": "peri",
-             "socio_cluster": "socio", "n": "n"}
-    payload = {
-        "dims": {
-            "country": countries,
-            "subcont": [subcont_of[c] for c in countries],
-            "gender": genders,
+    towns_file = [{
+        "name": t,
+        "district": None if pd.isna(machoz[t]) else machoz[t],
+        "peri": peri.get(t, {}),
+        "socio": socio.get(t, {}),
+    } for t in towns]
+    countries_file = [{"name": c, "subcont": subcont[c]} for c in countries]
+
+    olim = {
+        "genders": genders,
+        "columns": {
+            "town": df["yeshuv_klita"].map({t: i for i, t in enumerate(towns)}).astype(int).tolist(),
+            "country": df["erez_moza"].map({c: i for i, c in enumerate(countries)}).astype(int).tolist(),
+            "year": df["year_aliya"].astype(int).tolist(),
+            "month": df["month_aliya"].astype(int).tolist(),
+            "gender": df["gender"].map({g: i for i, g in enumerate(genders)}).astype(int).tolist(),
+            "age": df["age"].astype(int).tolist(),
+            "periYear": df["peri_index_year"].astype(int).tolist(),
+            "socioYear": df["socio_index_year"].astype(int).tolist(),
         },
-        "columns": {names[k]: cube[k].astype(int).tolist() for k in names},
     }
+    n = len(df)
+    assert all(len(v) == n for v in olim["columns"].values()), "כל העמודות חייבות להיות באורך זהה"
+    assert n == 384_644, f"מספר העולים השתנה: {n:,}"
+
     meta = {
-        "totalOlim": int(len(df)),
+        "totalOlim": n,
         "years": [int(df["year_aliya"].min()), int(df["year_aliya"].max())],
+        "ageBand": AGE_BAND,
+        "ageTop": AGE_TOP,
         "ageBands": list(range(0, AGE_TOP + 1, AGE_BAND)),
-        "nCountries": int(df["erez_moza"].nunique()),
-        "nTowns": int(df["yeshuv_klita"].nunique()),
-        "missingPeri": int((df["peri_cluster"] == MISSING).sum()),
-        "missingSocio": int((df["socio_cluster"] == MISSING).sum()),
+        "nCountries": len(countries),
+        "nTowns": len(towns) - (UNKNOWN_TOWN in towns),
+        "missingPeri": int(df["peri_cluster"].isna().sum()),
+        "missingSocio": int(df["socio_cluster"].isna().sum()),
+        "unknownTown": int((df["yeshuv_klita"] == UNKNOWN_TOWN).sum()),
     }
 
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "olim_cube.json").write_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    for old in ("olim_cube.json",):          # הפורמט המסוכם הקודם
+        (OUT / old).unlink(missing_ok=True)
+    dump("olim.json", olim)
+    dump("towns.json", towns_file)
+    dump("countries.json", countries_file)
     (OUT / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"olim_cube.json: {len(cube):,} שורות מסוכמות מתוך {len(df):,} עולים")
+    print(f"olim.json: {n:,} עולים | towns.json: {len(towns)} יישובים | "
+          f"countries.json: {len(countries)} ארצות")
     print("meta.json:", meta)
 
 

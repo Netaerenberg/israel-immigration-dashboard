@@ -1,6 +1,6 @@
 // עמוד הפתיחה: השאלה המרכזית, שאלות המשנה ותיאור קצר של הנתונים.
 import Chart from "../components/Chart";
-import { sumBy, useMeta, useOlim } from "../lib/data";
+import { countBy, useMeta, useOlim } from "../lib/data";
 import type { EChartsOption } from "echarts";
 import { baseOption, xAxisBase, yAxisBase } from "../lib/theme";
 import { LABELS } from "../lib/constants";
@@ -11,7 +11,7 @@ export default function Home() {
   const fmt = (n: number) => n.toLocaleString("he-IL");
 
   // דוגמה לשימוש ב-Chart ובעיצוב המשותף: מספר העולים בכל שנה
-  const byYear = rows ? [...sumBy(rows, (r) => r.year).entries()].sort((a, b) => a[0] - b[0]) : [];
+  const byYear = rows ? [...countBy(rows, (r) => r.year).entries()].sort((a, b) => a[0] - b[0]) : [];
   const option: EChartsOption = {
     ...baseOption("עולים לפי שנת עלייה"),
     legend: { show: false },

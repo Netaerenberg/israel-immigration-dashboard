@@ -27,7 +27,7 @@ python scripts/build_json.py     # מייצר מחדש את public/data/*.json
 data/olim_final.csv.gz  --(scripts/build_json.py)-->  public/data/*.json  --(React + ECharts)-->  האתר
 ```
 
-- **פייתון** משמש רק להכנת הנתונים, פעם אחת, על המחשב. הטבלה של 384,644 העולים מסוכמת לקובצי JSON קטנים.
+- **פייתון** משמש רק להכנת הנתונים, פעם אחת, על המחשב. הטבלה של 384,644 העולים נשמרת ברמת העולה, כטבלת עובדות וטבלאות ממד (יישובים, ארצות), בקובצי JSON דחוסים (כ-0.7MB).
 - **האתר** (ריאקט, טייפסקריפט, ECharts) טוען את קובצי ה-JSON ומחשב את הסינון והתרשימים בדפדפן.
 - **פריסה:** כל דחיפה ל-`main` בונה ומפרסמת את האתר מחדש (`.github/workflows/deploy.yml`).
 
@@ -46,7 +46,7 @@ src/
     QuestionPage.tsx         # מסגרת לעמוד שאלה: כותרת, שאלה, מסננים, טעינה
     Filters.tsx              # מסנני שנה, מין וגיל
   lib/
-    data.ts                  # טעינת הנתונים ופונקציות עזר (applyFilters, sumBy, total)
+    data.ts                  # טעינת הנתונים ופונקציות עזר (applyFilters, countBy, total)
     theme.ts                 # פלטות הצבעים ועיצוב הצירים (ראו docs/DESIGN_GUIDE.md)
     constants.ts             # אירועים עולמיים ושמות הנתונים בעברית
     types.ts                 # מבנה קובצי ה-JSON

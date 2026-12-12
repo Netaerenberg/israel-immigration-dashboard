@@ -1,46 +1,66 @@
 // מבנה קובצי ה-JSON ש-scripts/build_json.py מייצר. אם משנים את הסקריפט, משנים גם כאן.
 
-/** public/data/olim_cube.json: הסיכום בפורמט עמודות (כל מערך באותו אורך). */
-export interface CubeFile {
-  dims: {
-    country: string[]; // שמות ארצות המוצא, מהשכיחה לנדירה
-    subcont: string[]; // אזור המוצא של כל ארץ, באותו סדר
-    gender: string[];
-  };
+/** [אשכול 1-10, ערך רציף של המדד], או null כשהיישוב לא הותאם למדד של הלמ"ס. */
+export type IndexEntry = [cluster: number, value: number] | null;
+
+/** public/data/towns.json: טבלת ממד, רשומה לכל יישוב קליטה. */
+export interface Town {
+  name: string;
+  district: string | null;
+  peri: Record<string, IndexEntry>; // מפתח: שנת המדד ("2015", "2020")
+  socio: Record<string, IndexEntry>; // מפתח: שנת המדד ("2015", "2017", "2019", "2021")
+}
+
+/** public/data/countries.json: טבלת ממד, רשומה לכל ארץ מוצא (מהשכיחה לנדירה). */
+export interface Country {
+  name: string;
+  subcont: string;
+}
+
+/** public/data/olim.json: טבלת העובדות בפורמט עמודות. אינדקס i בכל מערך = העולה ה-i. */
+export interface OlimFile {
+  genders: string[];
   columns: {
-    country: number[]; // אינדקס במערך dims.country
+    town: number[]; // אינדקס ב-towns.json
+    country: number[]; // אינדקס ב-countries.json
     year: number[];
     month: number[];
-    gender: number[]; // אינדקס במערך dims.gender
-    ageBand: number[]; // תחילת קבוצת הגיל: 0, 5, ..., 80 (80 = 80 ומעלה)
-    peri: number[]; // אשכול פריפריאליות 1-10, 0 = חסר
-    socio: number[]; // אשכול חברתי-כלכלי 1-10, 0 = חסר
-    n: number[]; // מספר העולים בשילוב הזה
+    gender: number[]; // אינדקס במערך genders
+    age: number[];
+    periYear: number[]; // שנת מדד הפריפריאליות שחוברה לעולה
+    socioYear: number[]; // שנת המדד החברתי-כלכלי שחוברה לעולה
   };
 }
 
-/** שורה אחת בסיכום, אחרי פענוח. */
-export interface OlimRow {
+/** עולה אחד, אחרי צירוף טבלאות הממד. */
+export interface Oleh {
+  town: string;
+  district: string | null;
   country: string;
   subcont: string;
   year: number;
   month: number;
   gender: string;
-  ageBand: number;
-  peri: number | null; // null = יישוב שלא הותאם למדד הלמ"ס
-  socio: number | null;
-  n: number;
+  age: number;
+  ageBand: number; // תחילת קבוצת הגיל: 0, 5, ..., 80 (80 = 80 ומעלה)
+  peri: number | null; // אשכול פריפריאליות 1-10; null = יישוב שלא הותאם למדד
+  periValue: number | null; // הערך הרציף של מדד הפריפריאליות
+  socio: number | null; // אשכול חברתי-כלכלי 1-10
+  socioValue: number | null; // הערך הרציף של המדד החברתי-כלכלי
 }
 
 /** public/data/meta.json */
 export interface Meta {
   totalOlim: number;
   years: [number, number];
+  ageBand: number;
+  ageTop: number;
   ageBands: number[];
   nCountries: number;
   nTowns: number;
   missingPeri: number;
   missingSocio: number;
+  unknownTown: number;
 }
 
 /** הערכים של המסננים המשותפים. */

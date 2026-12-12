@@ -10,7 +10,7 @@
 3. **קבצים משותפים** (`src/App.tsx`, `src/components/`, `src/lib/`, `src/styles.css`, `package.json`, `data/`, `public/data/`) משנים רק אחרי שמודיעים בקבוצה, ובמיזוג נפרד וקטן.
 4. **ספרייה חדשה** (`npm install ...`): מודיעים בקבוצה, ודוחפים גם את `package.json` וגם את `package-lock.json`. בלי ה-lock הפריסה נכשלת.
 5. **לא מוסיפים לגיט קבצי נתונים גדולים.** הקובץ הלא-דחוס (70MB) חסום ב-`.gitignore`. גם `node_modules/` ו-`dist/` חסומים.
-6. **נתונים חדשים לעמוד:** מוסיפים אותם ב-`scripts/build_json.py` (קובץ JSON נוסף ב-`public/data/`), ולא טוענים לאתר את הטבלה המלאה.
+6. **נתונים חדשים לעמוד:** מוסיפים אותם ב-`scripts/build_json.py`. ערך שזהה לכל העולים באותו יישוב או באותה ארץ נכנס לטבלת הממד (`towns.json`, `countries.json`), ולא לכל עולה.
 7. **כל שימוש בכלי בינה מלאכותית** נרשם ב-`docs/AI_USAGE.md` (דרישה של הנחיות הפרויקט).
 
 ## תהליך עבודה יומיומי
@@ -35,10 +35,10 @@ git push origin q1-socioeconomic
 | --- | --- |
 | `src/components/QuestionPage.tsx` | מסגרת לעמוד: כותרת, שאלה, מסננים, טעינה, ומחזירה לעמוד את השורות המסוננות |
 | `src/components/Chart.tsx` | מציג תרשים ECharts בעיצוב המשותף. מקבל `option` ו-`caption` (חובה) |
-| `src/lib/data.ts` | `useOlim()`, `useMeta()`, `applyFilters`, `sumBy`, `total` |
+| `src/lib/data.ts` | `useOlim()` (מערך של כל העולים), `useTowns()`, `useCountries()`, `useMeta()`, `applyFilters`, `countBy`, `total` |
 | `src/lib/theme.ts` | פלטות (`CATEGORICAL`, `SEQUENTIAL`, `DIVERGING`), `baseOption`, `xAxisBase`, `yAxisBase`, `colorMapFor`, `topNWithOther`, `eventMarkLine` |
 | `src/lib/constants.ts` | `EVENTS` (אירועים עולמיים), `LABELS` (שמות בעברית), `CLUSTERS` |
-| `src/lib/types.ts` | `OlimRow`: שורה בסיכום (ארץ, אזור, שנה, חודש, מין, קבוצת גיל, שני האשכולות, מספר עולים) |
+| `src/lib/types.ts` | `Oleh`: עולה אחד (יישוב, מחוז, ארץ, אזור, שנה, חודש, מין, גיל, ולכל מדד: אשכול וערך רציף). `Town`, `Country`: טבלאות הממד |
 
 ## להוסיף עמוד חדש
 

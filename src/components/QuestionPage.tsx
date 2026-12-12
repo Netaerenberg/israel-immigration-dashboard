@@ -3,12 +3,12 @@
 import type { ReactNode } from "react";
 import Filters, { useFilters } from "./Filters";
 import { applyFilters, useMeta, useOlim } from "../lib/data";
-import type { OlimRow } from "../lib/types";
+import type { Oleh } from "../lib/types";
 
 interface QuestionPageProps {
   title: string;
   question: string;
-  children: (rows: OlimRow[]) => ReactNode;
+  children: (rows: Oleh[]) => ReactNode;
 }
 
 export default function QuestionPage({ title, question, children }: QuestionPageProps) {

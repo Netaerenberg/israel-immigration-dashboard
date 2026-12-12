@@ -13,7 +13,7 @@ import Chart from "../components/Chart";
 import { baseOption, xAxisBase, yAxisBase, CATEGORICAL, SEQUENTIAL, DIVERGING,
          HIGHLIGHT, MUTED, clusterColor, colorMapFor, topNWithOther, eventMarkLine } from "../lib/theme";
 import { LABELS, EVENTS, CLUSTERS } from "../lib/constants";
-import { sumBy, total } from "../lib/data";
+import { countBy, total } from "../lib/data";
 import type { EChartsOption } from "echarts";
 ```
 
@@ -23,7 +23,7 @@ import type { EChartsOption } from "echarts";
 דוגמה מלאה (עולים לפי שנה, מתוך `Home.tsx`):
 
 ```tsx
-const byYear = [...sumBy(rows, (r) => r.year).entries()].sort((a, b) => a[0] - b[0]);
+const byYear = [...countBy(rows, (r) => r.year).entries()].sort((a, b) => a[0] - b[0]);
 const option: EChartsOption = {
   ...baseOption("עולים לפי שנת עלייה"),
   tooltip: { trigger: "axis" },
@@ -42,6 +42,7 @@ return <Chart option={option} caption="מספר העולים שהגיעו בכל
 | --- | --- | --- | --- |
 | ארץ מוצא, אזור מוצא, מין | קטגורי, ללא סדר | גוון (identity), מיקום | `CATEGORICAL`, `colorMapFor(...)` |
 | `peri`, `socio` (אשכולות 1-10) | סדור | בהירות של גוון אחד (magnitude), מיקום, אורך | `SEQUENTIAL`, `clusterColor(k)` |
+| `periValue`, `socioValue` (ערך רציף של המדד) | כמותי | מיקום על ציר | ציר X או Y מספרי |
 | שנה, חודש, קבוצת גיל | סדור, כמותי | מיקום על ציר | ציר X |
 | מספר עולים, שיעור | כמותי | מיקום, אורך | עמודות או קווים |
 | יחס בין שיעור העולים לשיעור באוכלוסייה | כמותי עם נקודת ייחוס (1) | בהירות מתפצלת סביב 1 | `DIVERGING` ב-`visualMap`, סימטרי סביב 1 |
@@ -65,9 +66,9 @@ return <Chart option={option} caption="מספר העולים שהגיעו בכל
 אי אפשר להבחין בין הרבה גוונים. יש 154 ארצות מוצא ורק שבעה גוונים שניתן להבחין ביניהם.
 
 ```tsx
-const byCountry = sumBy(rows, (r) => r.country);
+const byCountry = countBy(rows, (r) => r.country);
 const { keep, order } = topNWithOther(byCountry, 6);        // 6 ארצות שכיחות + "אחר"
-const countryOf = (r: OlimRow) => (keep.has(r.country) ? r.country : "אחר");
+const countryOf = (r: Oleh) => (keep.has(r.country) ? r.country : "אחר");
 const colors = colorMapFor(order);                           // "אחר" באפור
 // series: order.map((c) => ({ name: c, type: "line", itemStyle: { color: colors[c] }, data: ... }))
 ```

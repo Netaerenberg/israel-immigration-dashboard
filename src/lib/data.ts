@@ -1,6 +1,7 @@
 // טעינת הנתונים המשותפת לכל העמודים. כל קובץ נטען פעם אחת ונשמר בזיכרון.
+// הנתונים ברמת העולה הבודד: כל איבר במערך שמחזיר useOlim() הוא עולה אחד.
 import { useEffect, useState } from "react";
-import type { CubeFile, FilterState, Meta, OlimRow } from "./types";
+import type { Country, FilterState, Meta, Oleh, OlimFile, Town } from "./types";
 
 const url = (file: string) => `${import.meta.env.BASE_URL}data/${file}`;
 
@@ -10,26 +11,47 @@ async function fetchJson<T>(file: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-function decodeCube(cube: CubeFile): OlimRow[] {
-  const { dims, columns: c } = cube;
-  return c.n.map((n, i) => ({
-    country: dims.country[c.country[i]],
-    subcont: dims.subcont[c.country[i]],
-    year: c.year[i],
-    month: c.month[i],
-    gender: dims.gender[c.gender[i]],
-    ageBand: c.ageBand[i],
-    peri: c.peri[i] || null,
-    socio: c.socio[i] || null,
-    n,
-  }));
+/** צירוף טבלת העובדות לטבלאות הממד (כמו JOIN). */
+function decode(file: OlimFile, towns: Town[], countries: Country[], meta: Meta): Oleh[] {
+  const c = file.columns;
+  const out: Oleh[] = new Array(c.town.length);
+  for (let i = 0; i < out.length; i++) {
+    const t = towns[c.town[i]];
+    const k = countries[c.country[i]];
+    const p = t.peri[c.periYear[i]] ?? null;
+    const s = t.socio[c.socioYear[i]] ?? null;
+    const age = c.age[i];
+    out[i] = {
+      town: t.name,
+      district: t.district,
+      country: k.name,
+      subcont: k.subcont,
+      year: c.year[i],
+      month: c.month[i],
+      gender: file.genders[c.gender[i]],
+      age,
+      ageBand: Math.min(Math.floor(age / meta.ageBand) * meta.ageBand, meta.ageTop),
+      peri: p ? p[0] : null,
+      periValue: p ? p[1] : null,
+      socio: s ? s[0] : null,
+      socioValue: s ? s[1] : null,
+    };
+  }
+  return out;
 }
 
-let rowsPromise: Promise<OlimRow[]> | null = null;
-let metaPromise: Promise<Meta> | null = null;
+let metaP: Promise<Meta> | null = null;
+let townsP: Promise<Town[]> | null = null;
+let countriesP: Promise<Country[]> | null = null;
+let olimP: Promise<Oleh[]> | null = null;
 
-const loadRows = () => (rowsPromise ??= fetchJson<CubeFile>("olim_cube.json").then(decodeCube));
-const loadMeta = () => (metaPromise ??= fetchJson<Meta>("meta.json"));
+const loadMeta = () => (metaP ??= fetchJson<Meta>("meta.json"));
+const loadTowns = () => (townsP ??= fetchJson<Town[]>("towns.json"));
+const loadCountries = () => (countriesP ??= fetchJson<Country[]>("countries.json"));
+const loadOlim = () =>
+  (olimP ??= Promise.all([fetchJson<OlimFile>("olim.json"), loadTowns(), loadCountries(), loadMeta()]).then(
+    ([f, t, k, m]) => decode(f, t, k, m),
+  ));
 
 type Loadable<T> = { data: T | null; error: string | null };
 
@@ -47,13 +69,17 @@ function useLoad<T>(loader: () => Promise<T>): Loadable<T> {
   return state;
 }
 
-/** כל שורות הסיכום. */
-export const useOlim = () => useLoad(loadRows);
+/** כל העולים: איבר לכל עולה, כולל היישוב, הארץ ושני המדדים. */
+export const useOlim = () => useLoad(loadOlim);
+/** טבלת היישובים (902 יישובים ו"לא ידוע"), עם האשכול והערך של כל מדד לפי שנה. */
+export const useTowns = () => useLoad(loadTowns);
+/** טבלת ארצות המוצא, מהשכיחה לנדירה. */
+export const useCountries = () => useLoad(loadCountries);
 /** מספרים כלליים (סה"כ עולים, טווח שנים וכו'). */
 export const useMeta = () => useLoad(loadMeta);
 
-/** מחזיר רק את השורות שעוברות את המסננים. */
-export function applyFilters(rows: OlimRow[], f: FilterState): OlimRow[] {
+/** מחזיר רק את העולים שעוברים את המסננים. */
+export function applyFilters(rows: Oleh[], f: FilterState): Oleh[] {
   return rows.filter(
     (r) =>
       r.year >= f.years[0] &&
@@ -64,15 +90,15 @@ export function applyFilters(rows: OlimRow[], f: FilterState): OlimRow[] {
   );
 }
 
-/** סכום העולים לפי מפתח. למשל: sumBy(rows, r => r.year). */
-export function sumBy<K>(rows: OlimRow[], key: (r: OlimRow) => K): Map<K, number> {
+/** מספר העולים לפי מפתח. למשל: countBy(rows, r => r.year). */
+export function countBy<K>(rows: Oleh[], key: (r: Oleh) => K): Map<K, number> {
   const out = new Map<K, number>();
   for (const r of rows) {
     const k = key(r);
-    out.set(k, (out.get(k) ?? 0) + r.n);
+    out.set(k, (out.get(k) ?? 0) + 1);
   }
   return out;
 }
 
-/** סך כל העולים בשורות. */
-export const total = (rows: OlimRow[]) => rows.reduce((s, r) => s + r.n, 0);
+/** מספר העולים בשורות. */
+export const total = (rows: Oleh[]) => rows.length;

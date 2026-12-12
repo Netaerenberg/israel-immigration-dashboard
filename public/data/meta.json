@@ -4,6 +4,8 @@
     2015,
     2025
   ],
+  "ageBand": 5,
+  "ageTop": 80,
   "ageBands": [
     0,
     5,
@@ -26,5 +28,6 @@
   "nCountries": 154,
   "nTowns": 902,
   "missingPeri": 281,
-  "missingSocio": 296
+  "missingSocio": 296,
+  "unknownTown": 92
 }
