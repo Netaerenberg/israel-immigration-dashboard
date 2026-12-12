@@ -1,0 +1,37 @@
+// מסגרת משותפת לעמודי השאלות: כותרת, ניסוח השאלה, מסננים וטעינה.
+// העמוד עצמו מקבל את השורות המסוננות ומחזיר את התרשימים שלו.
+import type { ReactNode } from "react";
+import Filters, { useFilters } from "./Filters";
+import { applyFilters, useMeta, useOlim } from "../lib/data";
+import type { OlimRow } from "../lib/types";
+
+interface QuestionPageProps {
+  title: string;
+  question: string;
+  children: (rows: OlimRow[]) => ReactNode;
+}
+
+export default function QuestionPage({ title, question, children }: QuestionPageProps) {
+  const olim = useOlim();
+  const meta = useMeta();
+  const genders = olim.data ? [...new Set(olim.data.map((r) => r.gender))].sort() : [];
+  const [filters, setFilters] = useFilters(meta.data, genders);
+
+  const error = olim.error ?? meta.error;
+  const ready = olim.data && meta.data && filters;
+  const rows = ready ? applyFilters(olim.data!, filters!) : [];
+
+  return (
+    <div className="page-with-filters">
+      {ready && <Filters meta={meta.data!} genders={genders} value={filters!} onChange={setFilters} />}
+      <section className="page">
+        <h1>{title}</h1>
+        <p className="question"><strong>שאלה:</strong> {question}</p>
+        {error && <div className="alert error">{error}</div>}
+        {!error && !ready && <div className="alert">טוען נתונים...</div>}
+        {ready && rows.length === 0 && <div className="alert">אין עולים שעונים על הסינון. נסו להרחיב אותו.</div>}
+        {ready && rows.length > 0 && children(rows)}
+      </section>
+    </div>
+  );
+}

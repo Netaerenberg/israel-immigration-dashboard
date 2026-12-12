@@ -2,15 +2,16 @@
 
 המטרה: שכל אחת תעבוד במקביל בלי לדרוס את העבודה של האחרות.
 
-
-1. **כל אחת עורכת רק את קובץ השאלה שלה** (`views/qN_*.py`). פונקציות עזר שלך כותבים באותו קובץ, מתחת לשורת ה-TODO.
-2. **לא עובדים ישירות על `main`.** כל אחת פותחת ענף משלה:
+1. **כל אחת עורכת רק את קובץ השאלה שלה** (`src/pages/QN*.tsx`). פונקציות עזר שלך כותבים באותו קובץ, מתחת לרכיב.
+2. **לא עובדים ישירות על `main`.** כל דחיפה ל-`main` מפרסמת את האתר. כל אחת פותחת ענף משלה:
    ```bash
    git checkout -b q1-socioeconomic     # q2-periphery / q3-trends / q4-prediction
    ```
-3. **קבצים משותפים** (`app.py`, `common/`, `requirements.txt`, `data/`) משנים רק אחרי שמודיעים בקבוצה, ובמיזוג נפרד וקטן.
-4. **ספרייה חדשה:** מוסיפים אותה ל-`requirements.txt` ומודיעים בקבוצה. זו הסיבה העיקרית שהאתר נשבר אחרי פרסום.
-5. **לא מוסיפים לגיט קבצי נתונים גדולים.** הקובץ הלא-דחוס (70MB) חסום ב-`.gitignore`.
+3. **קבצים משותפים** (`src/App.tsx`, `src/components/`, `src/lib/`, `src/styles.css`, `package.json`, `data/`, `public/data/`) משנים רק אחרי שמודיעים בקבוצה, ובמיזוג נפרד וקטן.
+4. **ספרייה חדשה** (`npm install ...`): מודיעים בקבוצה, ודוחפים גם את `package.json` וגם את `package-lock.json`. בלי ה-lock הפריסה נכשלת.
+5. **לא מוסיפים לגיט קבצי נתונים גדולים.** הקובץ הלא-דחוס (70MB) חסום ב-`.gitignore`. גם `node_modules/` ו-`dist/` חסומים.
+6. **נתונים חדשים לעמוד:** מוסיפים אותם ב-`scripts/build_json.py` (קובץ JSON נוסף ב-`public/data/`), ולא טוענים לאתר את הטבלה המלאה.
+7. **כל שימוש בכלי בינה מלאכותית** נרשם ב-`docs/AI_USAGE.md` (דרישה של הנחיות הפרויקט).
 
 ## תהליך עבודה יומיומי
 
@@ -18,24 +19,27 @@
 git pull origin main                  # לפני שמתחילים
 git checkout q1-socioeconomic
 git merge main                        # מביאים את מה שהאחרות מיזגו
-# ...עובדים, בודקים עם: streamlit run app.py
-git add views/q1_socioeconomic_clusters.py
+npm install                           # אם package.json השתנה
+npm run dev                           # עובדים ובודקים בדפדפן
+npm run build                         # לפני דחיפה: בודק שאין שגיאות טיפוסים
+git add src/pages/Q1Socio.tsx
 git commit -m "q1: תרשים התפלגות אשכולות לפי ארץ מוצא"
 git push origin q1-socioeconomic
 ```
 
-כשהעמוד מוכן, פותחים Pull Request ל-`main` וחברה אחת מסתכלת לפני המיזוג.
+כשהעמוד מוכן, פותחים Pull Request ל-`main`. גיטהאב בודק אוטומטית שהאתר נבנה (`Build check`), וחברה אחת מסתכלת לפני המיזוג. אחרי המיזוג האתר מתעדכן לבד תוך כמה דקות.
 
-## מה זמין לכולן ב-`common/`
+## מה זמין לכולן
 
 | קובץ | מה יש בו |
 | --- | --- |
-| `common/data.py` | `load_olim()`: טבלת העולים (נטענת פעם אחת ונשמרת במטמון) |
-| `common/filters.py` | `sidebar_filters(df, key_prefix)`: מסנני שנה, מין וגיל לסרגל הצד |
-| `common/constants.py` | `EVENTS` (אירועים עולמיים), `COLUMN_LABELS` (שמות עמודות בעברית) |
-| `common/style.py` | עיצוב ימין-לשמאל וטיפוגרפיה (מופעל כבר ב-`app.py`) |
-| `common/theme.py` | פלטות צבעים, תבנית Plotly ו-`show_chart`, `style_figure`, `top_n_with_other` (ראו [docs/DESIGN_GUIDE.md](docs/DESIGN_GUIDE.md)) |
+| `src/components/QuestionPage.tsx` | מסגרת לעמוד: כותרת, שאלה, מסננים, טעינה, ומחזירה לעמוד את השורות המסוננות |
+| `src/components/Chart.tsx` | מציג תרשים ECharts בעיצוב המשותף. מקבל `option` ו-`caption` (חובה) |
+| `src/lib/data.ts` | `useOlim()`, `useMeta()`, `applyFilters`, `sumBy`, `total` |
+| `src/lib/theme.ts` | פלטות (`CATEGORICAL`, `SEQUENTIAL`, `DIVERGING`), `baseOption`, `xAxisBase`, `yAxisBase`, `colorMapFor`, `topNWithOther`, `eventMarkLine` |
+| `src/lib/constants.ts` | `EVENTS` (אירועים עולמיים), `LABELS` (שמות בעברית), `CLUSTERS` |
+| `src/lib/types.ts` | `OlimRow`: שורה בסיכום (ארץ, אזור, שנה, חודש, מין, קבוצת גיל, שני האשכולות, מספר עולים) |
 
 ## להוסיף עמוד חדש
 
-מוסיפים שורת `st.Page(...)` ברשימה ב-`app.py` ואת הקובץ ב-`views/`.
+מוסיפים את הקובץ ב-`src/pages/` ושורה ברשימה `PAGES` ב-`src/App.tsx`.
