@@ -1,6 +1,8 @@
-// מסנני שנה, מין וגיל. כל עמוד מחזיק את המצב שלו (useFilters), כך שבחירה בעמוד
-// אחד לא משפיעה על עמוד אחר.
-import { useState } from "react";
+// פאנל הסינון: שנים, מין וגיל. כל עמוד מחזיק את המצב שלו (useFilters), כך שבחירה בעמוד
+// אחד לא משפיעה על עמוד אחר. עמוד יכול להוסיף מסננים משלו בראש הפאנל (extra), ולהסתיר
+// את מסנן השנים (hideYears) כשהוא מציג בורר שנים משלו.
+import { useState, type ReactNode } from "react";
+import { Box, Checkbox, Divider, FormControlLabel, Paper, Slider, Typography } from "@mui/material";
 import type { FilterState, Meta } from "../lib/types";
 
 export function useFilters(meta: Meta | null, genders: string[]) {
@@ -19,13 +21,22 @@ interface FiltersProps {
   value: FilterState;
   onChange: (f: FilterState) => void;
   hideYears?: boolean;
+  extra?: ReactNode;
 }
 
-const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+/** כותרת ותוכן של מסנן אחד בפאנל. עמודים משתמשים בו גם למסננים שלהם. */
+export function FilterSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Box sx={{ mb: 2.25 }}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>{title}</Typography>
+      {children}
+    </Box>
+  );
+}
+
 const ageLabel = (a: number, last: number) => (a === last ? `${a} ומעלה` : `${a}-${a + 4}`);
 
-export default function Filters({ meta, genders, value, onChange, hideYears = false }: FiltersProps) {
-  const years = range(meta.years[0], meta.years[1]);
+export default function Filters({ meta, genders, value, onChange, hideYears = false, extra }: FiltersProps) {
   const lastAge = meta.ageBands[meta.ageBands.length - 1];
   const set = (patch: Partial<FilterState>) => onChange({ ...value, ...patch });
 
@@ -35,40 +46,67 @@ export default function Filters({ meta, genders, value, onChange, hideYears = fa
   };
 
   return (
-    <aside className="filters" aria-label="סינון">
-      <h3>סינון</h3>
+    <Paper
+      component="aside"
+      aria-label="סינון"
+      variant="outlined"
+      sx={{
+        width: 260, flexShrink: 0, p: 2, position: "sticky", top: 16, bgcolor: "#F8F9FA",
+        "@media (max-width: 800px)": { width: "100%", position: "static" },
+      }}
+    >
+      <Typography variant="h6" sx={{ fontWeight: 700, fontSize: "1.05rem", mb: 1.5 }}>סינון</Typography>
 
-      {!hideYears && <fieldset>
-        <legend>שנות עלייה</legend>
-        <select value={value.years[0]} onChange={(e) => set({ years: [+e.target.value, Math.max(+e.target.value, value.years[1])] })}>
-          {years.map((y) => <option key={y} value={y}>{y}</option>)}
-        </select>
-        <span> עד </span>
-        <select value={value.years[1]} onChange={(e) => set({ years: [Math.min(value.years[0], +e.target.value), +e.target.value] })}>
-          {years.map((y) => <option key={y} value={y}>{y}</option>)}
-        </select>
-      </fieldset>}
+      {extra}
+      {extra && <Divider sx={{ mb: 2 }} />}
 
-      <fieldset>
-        <legend>מין</legend>
+      {!hideYears && (
+        <FilterSection title={`שנות עלייה: ${value.years[0]}-${value.years[1]}`}>
+          <Box sx={{ px: 1 }}>
+            <Slider
+              size="small"
+              min={meta.years[0]}
+              max={meta.years[1]}
+              step={1}
+              marks={[{ value: meta.years[0], label: String(meta.years[0]) }, { value: meta.years[1], label: String(meta.years[1]) }]}
+              value={value.years}
+              onChange={(_, v) => set({ years: v as [number, number] })}
+              getAriaLabel={() => "שנות עלייה"}
+              valueLabelDisplay="auto"
+            />
+          </Box>
+        </FilterSection>
+      )}
+
+      <FilterSection title="מין">
         {genders.map((g) => (
-          <label key={g} className="check">
-            <input type="checkbox" checked={value.genders.includes(g)} onChange={() => toggleGender(g)} />
-            {g}
-          </label>
+          <FormControlLabel
+            key={g}
+            sx={{ display: "flex", m: 0 }}
+            control={<Checkbox size="small" checked={value.genders.includes(g)} onChange={() => toggleGender(g)} />}
+            label={g}
+          />
         ))}
-      </fieldset>
+      </FilterSection>
 
-      <fieldset>
-        <legend>גיל בעת העלייה</legend>
-        <select value={value.ages[0]} onChange={(e) => set({ ages: [+e.target.value, Math.max(+e.target.value, value.ages[1])] })}>
-          {meta.ageBands.map((a) => <option key={a} value={a}>{ageLabel(a, lastAge)}</option>)}
-        </select>
-        <span> עד </span>
-        <select value={value.ages[1]} onChange={(e) => set({ ages: [Math.min(value.ages[0], +e.target.value), +e.target.value] })}>
-          {meta.ageBands.map((a) => <option key={a} value={a}>{ageLabel(a, lastAge)}</option>)}
-        </select>
-      </fieldset>
-    </aside>
+      <FilterSection
+        title={`גיל בעת העלייה: ${value.ages[0]} עד ${value.ages[1] === lastAge ? `${lastAge} ומעלה` : value.ages[1] + 4}`}
+      >
+        <Box sx={{ px: 1 }}>
+          <Slider
+            size="small"
+            min={meta.ageBands[0]}
+            max={lastAge}
+            step={meta.ageBands[1] - meta.ageBands[0]}
+            marks={[{ value: meta.ageBands[0], label: String(meta.ageBands[0]) }, { value: lastAge, label: `${lastAge} ומעלה` }]}
+            value={value.ages}
+            onChange={(_, v) => set({ ages: v as [number, number] })}
+            getAriaLabel={() => "גיל בעת העלייה"}
+            valueLabelDisplay="auto"
+            valueLabelFormat={(a) => ageLabel(a, lastAge)}
+          />
+        </Box>
+      </FilterSection>
+    </Paper>
   );
 }

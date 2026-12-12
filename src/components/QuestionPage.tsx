@@ -11,9 +11,11 @@ interface QuestionPageProps {
   children: (rows: Oleh[]) => ReactNode;
   /** להסתיר את מסנן השנים, כשהעמוד מציג בורר שנים משלו. */
   hideYears?: boolean;
+  /** מסננים של העמוד עצמו, בראש פאנל הסינון (השתמשו ב-FilterSection מ-Filters.tsx). */
+  extraFilters?: ReactNode;
 }
 
-export default function QuestionPage({ title, question, children, hideYears = false }: QuestionPageProps) {
+export default function QuestionPage({ title, question, children, hideYears = false, extraFilters }: QuestionPageProps) {
   const olim = useOlim();
   const meta = useMeta();
   const genders = olim.data ? [...new Set(olim.data.map((r) => r.gender))].sort() : [];
@@ -25,7 +27,7 @@ export default function QuestionPage({ title, question, children, hideYears = fa
 
   return (
     <div className="page-with-filters">
-      {ready && <Filters meta={meta.data!} genders={genders} value={filters!} onChange={setFilters} hideYears={hideYears} />}
+      {ready && <Filters meta={meta.data!} genders={genders} value={filters!} onChange={setFilters} hideYears={hideYears} extra={extraFilters} />}
       <section className="page">
         <h1>{title}</h1>
         <p className="question"><strong>שאלה:</strong> {question}</p>

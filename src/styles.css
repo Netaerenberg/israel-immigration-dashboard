@@ -23,44 +23,11 @@ p, li { line-height: 1.6; }
 
 .layout { display: flex; min-height: 100vh; }
 
-.sidebar {
-  width: 230px;
-  flex-shrink: 0;
-  background: var(--panel);
-  padding: 1.25rem 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.sidebar .brand { font-weight: 700; font-size: 1.2rem; margin: 0 0.5rem 1rem; }
-.sidebar a {
-  color: var(--text);
-  text-decoration: none;
-  padding: 0.5rem 0.75rem;
-  border-radius: 6px;
-}
-.sidebar a:hover { background: #e4e7eb; }
-.sidebar a.active { background: #ffffff; font-weight: 600; box-shadow: inset -3px 0 0 var(--accent); }
-
 .content { flex: 1; min-width: 0; padding: 2rem; }
 .page { max-width: 1200px; }
 
 .page-with-filters { display: flex; gap: 1.5rem; align-items: flex-start; }
 .page-with-filters .page { flex: 1; min-width: 0; }
-
-.filters {
-  width: 210px;
-  flex-shrink: 0;
-  background: var(--panel);
-  border-radius: 8px;
-  padding: 1rem;
-  position: sticky;
-  top: 1rem;
-}
-.filters fieldset { border: 0; padding: 0; margin: 0 0 1rem; }
-.filters legend { font-weight: 600; margin-bottom: 0.35rem; }
-.filters select { font: inherit; padding: 0.2rem; }
-.filters .check { display: block; margin: 0.2rem 0; }
 
 .question { color: var(--text-2); }
 
@@ -96,7 +63,6 @@ p, li { line-height: 1.6; }
 
 @media (max-width: 800px) {
   .layout, .page-with-filters { flex-direction: column; }
-  .sidebar, .filters { width: 100%; position: static; }
   .metrics { grid-template-columns: repeat(2, 1fr); }
   .content { padding: 1rem; }
 }

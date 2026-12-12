@@ -34,11 +34,16 @@ git push origin q1-socioeconomic
 | קובץ | מה יש בו |
 | --- | --- |
 | `src/components/QuestionPage.tsx` | מסגרת לעמוד: כותרת, שאלה, מסננים, טעינה, ומחזירה לעמוד את השורות המסוננות |
+| `src/components/Filters.tsx` | פאנל הסינון (MUI). עמוד מוסיף מסננים משלו דרך `extraFilters` של `QuestionPage`, עטופים ב-`FilterSection`, ויכול להסתיר את מסנן השנים (`hideYears`) |
 | `src/components/Chart.tsx` | מציג תרשים ECharts בעיצוב המשותף. מקבל `option` ו-`caption` (חובה) |
 | `src/lib/data.ts` | `useOlim()` (מערך של כל העולים), `useTowns()`, `useCountries()`, `useMeta()`, `applyFilters`, `countBy`, `total` |
 | `src/lib/theme.ts` | פלטות (`CATEGORICAL`, `SEQUENTIAL`, `DIVERGING`), `baseOption`, `xAxisBase`, `yAxisBase`, `colorMapFor`, `topNWithOther`, `eventMarkLine` |
 | `src/lib/constants.ts` | `EVENTS` (אירועים עולמיים), `LABELS` (שמות בעברית), `CLUSTERS` |
 | `src/lib/types.ts` | `Oleh`: עולה אחד (יישוב, מחוז, ארץ, אזור, שנה, חודש, מין, גיל, ולכל מדד: אשכול וערך רציף). `Town`, `Country`: טבלאות הממד |
+
+## רכיבי ממשק
+
+פקדים (כפתורים, בוררים, מחוונים) לוקחים מ-MUI (`@mui/material`), שכבר מוגדר לכיוון ימין-לשמאל ולצבעי הפרויקט ב-`src/lib/mui.tsx`. כך כל העמודים נראים אחידים.
 
 ## להוסיף עמוד חדש
 
