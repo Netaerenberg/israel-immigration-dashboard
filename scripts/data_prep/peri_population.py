@@ -22,3 +22,11 @@ for y in TABLES:
     out[f"share_{y}"] = (out[f"pop_{y}"] / out[f"pop_{y}"].sum()).round(6)
 out.index.name = "peri_cluster"
 out.to_csv("data/peri_population.csv", encoding="utf-8-sig")
+
+# אותם נתונים כ-JSON לאתר (public/data/peri_population.json): לכל שנת מדד, שיעור
+# האוכלוסייה בכל אשכול 1-10, לפי הסדר.
+import json  # noqa: E402
+
+shares = {str(y): [float(out.loc[k, f"share_{y}"]) for k in range(1, 11)] for y in (2015, 2020)}
+with open("public/data/peri_population.json", "w", encoding="utf-8") as f:
+    json.dump(shares, f)
