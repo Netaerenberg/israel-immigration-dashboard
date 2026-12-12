@@ -12,7 +12,9 @@
 //    מודגשים בצבע כהה (Popout), אותו צבע כמו מסגרת התא הנבחר. כתום וכחול שמורים למפת החום.
 import { useEffect, useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
+import { ToggleButton, ToggleButtonGroup } from "@mui/material";
 import QuestionPage from "../components/QuestionPage";
+import { FilterSection } from "../components/Filters";
 import Chart from "../components/Chart";
 import { baseOption, xAxisBase, yAxisBase, DIVERGING, MUTED, CATEGORICAL, GRID } from "../lib/theme";
 import { CLUSTERS, LABELS } from "../lib/constants";
@@ -30,16 +32,6 @@ const SELECT = "#1F2933"; // צבע הבחירה: מסגרת התא הנבחר �
 const TOP_COUNTRIES = 15;
 const ALL = "כלל העולים";
 const LOG_MAX = 3; // קצה הסולם: פי 8 יותר או פחות
-
-// עיצוב הבוררים מוגדר כאן ולא ב-styles.css המשותף (כללי העבודה: לא משנים קבצים משותפים).
-const SEG = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, margin: "0.4rem 0" } as const;
-const SEG_LABEL = { fontWeight: 600, marginInlineEnd: 4, minWidth: 48 } as const;
-const btn = (on: boolean) => ({
-  padding: "4px 12px", borderRadius: 6, cursor: "pointer", fontFamily: "inherit", fontSize: "0.92rem",
-  border: `1px solid ${on ? "#0072B2" : "#C9CED3"}`,
-  background: on ? "#0072B2" : "#FFFFFF",
-  color: on ? "#FFFFFF" : "#1F2933",
-});
 
 type PopShares = Record<string, number[]>; // שנת מדד -> שיעור האוכלוסייה באשכולות 1-10
 
@@ -66,39 +58,47 @@ export default function Q2Periphery() {
   };
   const years = Array.from({ length: period.years[1] - period.years[0] + 1 }, (_, i) => period.years[0] + i);
 
+  const periodFilters = (
+    <>
+      <FilterSection title="תקופה (לפי מדד הלמ״ס)">
+        <ToggleButtonGroup
+          exclusive fullWidth orientation="vertical" size="small" color="primary"
+          value={period.index}
+          onChange={(_, v: number | null) => v && choosePeriod(PERIODS.find((p) => p.index === v)!)}
+        >
+          {PERIODS.map((p) => <ToggleButton key={p.index} value={p.index}>{p.label}</ToggleButton>)}
+        </ToggleButtonGroup>
+      </FilterSection>
+      <FilterSection title="שנת עלייה">
+        <ToggleButtonGroup
+          exclusive size="small" color="primary"
+          value={year ?? "all"}
+          onChange={(_, v: number | "all" | null) => v !== null && setYear(v === "all" ? null : v)}
+          sx={{ flexWrap: "wrap", "& .MuiToggleButton-root": { flex: "1 0 30%" } }}
+        >
+          <ToggleButton value="all">הכול</ToggleButton>
+          {years.map((y) => <ToggleButton key={y} value={y}>{y}</ToggleButton>)}
+        </ToggleButtonGroup>
+      </FilterSection>
+    </>
+  );
+
   return (
-    <QuestionPage title="מרכז ופריפריה: היכן נקלטים העולים" question={QUESTION} hideYears>
-      {(rows) => (
-        <>
-          <div style={SEG} role="group" aria-label="תקופה">
-            <span style={SEG_LABEL}>תקופה:</span>
-            {PERIODS.map((p) => (
-              <button key={p.index} style={btn(p === period)} onClick={() => choosePeriod(p)}>
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <div style={SEG} role="group" aria-label="שנה">
-            <span style={SEG_LABEL}>שנה:</span>
-            <button style={btn(year === null)} onClick={() => setYear(null)}>הכול</button>
-            {years.map((y) => (
-              <button key={y} style={btn(year === y)} onClick={() => setYear(y)}>{y}</button>
-            ))}
-          </div>
-          {pop ? (
-            <Q2Charts
-              rows={rows.filter((r) =>
-                year === null ? r.year >= period.years[0] && r.year <= period.years[1] : r.year === year)}
-              shares={pop[String(period.index)]}
-              periodLabel={year === null ? period.label : `${year} (מדד ${period.index})`}
-              selected={selected}
-              onSelect={setSelected}
-            />
-          ) : (
-            <div className="alert">טוען את התפלגות האוכלוסייה...</div>
-          )}
-        </>
-      )}
+    <QuestionPage title="מרכז ופריפריה: היכן נקלטים העולים" question={QUESTION} hideYears extraFilters={periodFilters}>
+      {(rows) =>
+        pop ? (
+          <Q2Charts
+            rows={rows.filter((r) =>
+              year === null ? r.year >= period.years[0] && r.year <= period.years[1] : r.year === year)}
+            shares={pop[String(period.index)]}
+            periodLabel={year === null ? period.label : `${year} (מדד ${period.index})`}
+            selected={selected}
+            onSelect={setSelected}
+          />
+        ) : (
+          <div className="alert">טוען את התפלגות האוכלוסייה...</div>
+        )
+      }
     </QuestionPage>
   );
 }
