@@ -18,12 +18,13 @@ interface FiltersProps {
   genders: string[];
   value: FilterState;
   onChange: (f: FilterState) => void;
+  hideYears?: boolean;
 }
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const ageLabel = (a: number, last: number) => (a === last ? `${a} ומעלה` : `${a}-${a + 4}`);
 
-export default function Filters({ meta, genders, value, onChange }: FiltersProps) {
+export default function Filters({ meta, genders, value, onChange, hideYears = false }: FiltersProps) {
   const years = range(meta.years[0], meta.years[1]);
   const lastAge = meta.ageBands[meta.ageBands.length - 1];
   const set = (patch: Partial<FilterState>) => onChange({ ...value, ...patch });
@@ -37,7 +38,7 @@ export default function Filters({ meta, genders, value, onChange }: FiltersProps
     <aside className="filters" aria-label="סינון">
       <h3>סינון</h3>
 
-      <fieldset>
+      {!hideYears && <fieldset>
         <legend>שנות עלייה</legend>
         <select value={value.years[0]} onChange={(e) => set({ years: [+e.target.value, Math.max(+e.target.value, value.years[1])] })}>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -46,7 +47,7 @@ export default function Filters({ meta, genders, value, onChange }: FiltersProps
         <select value={value.years[1]} onChange={(e) => set({ years: [Math.min(value.years[0], +e.target.value), +e.target.value] })}>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
         </select>
-      </fieldset>
+      </fieldset>}
 
       <fieldset>
         <legend>מין</legend>
