@@ -55,6 +55,8 @@ export default function Q2Periphery() {
   const choosePeriod = (p: (typeof PERIODS)[number]) => {
     setPeriod(p);
     setYear(null);
+    // האשכולות של שני המדדים שונים, ולכן במעבר תקופה שומרים את הארץ שנבחרה ומבטלים את האשכול
+    setSelected((s) => s && { country: s.country, cluster: null });
   };
   const years = Array.from({ length: period.years[1] - period.years[0] + 1 }, (_, i) => period.years[0] + i);
 
@@ -126,7 +128,11 @@ function Q2Charts({ rows, shares, periodLabel, selected, onSelect }: {
 
   const { countries, cells } = useMemo(() => buildCells(known, shares), [known, shares]);
   const country = selected && countries.includes(selected.country) ? selected.country : countries[1];
-  const cluster = selected && selected.country === country ? selected.cluster : null;
+  const picked = selected && selected.country === country ? selected.cluster : null;
+  // אשכול שנבחר אבל אין בו יישובים של הארץ בסינון הנוכחי (למשל אחרי בחירת שנה): לא מדגישים כלום
+  const emptyPick =
+    picked !== null && !known.some((r) => (country === ALL || r.country === country) && r.peri === picked);
+  const cluster = emptyPick ? null : picked;
 
   const heatmap = heatmapOption(countries, cells, periodLabel, country, cluster);
   const strip = stripOption(known, country, cluster, periodLabel);
@@ -153,9 +159,11 @@ function Q2Charts({ rows, shares, periodLabel, selected, onSelect }: {
         option={strip}
         height={420}
         caption={
-          cluster
-            ? `כל יישובי הקליטה של עולי ${country} לפי ערך מדד הפריפריאליות. מודגשים: יישובי אשכול ${cluster}.`
-            : `כל יישובי הקליטה של עולי ${country} לפי ערך מדד הפריפריאליות. לחצו על תא במפת החום כדי להדגיש אשכול.`
+          emptyPick
+            ? `בסינון הנוכחי אין לעולי ${country} יישובי קליטה באשכול ${picked}. מוצגים כל יישובי הקליטה שלהם לפי ערך מדד הפריפריאליות.`
+            : cluster
+              ? `כל יישובי הקליטה של עולי ${country} לפי ערך מדד הפריפריאליות. מודגשים: יישובי אשכול ${cluster}.`
+              : `כל יישובי הקליטה של עולי ${country} לפי ערך מדד הפריפריאליות. לחצו על תא במפת החום כדי להדגיש אשכול.`
         }
       />
     </>
