@@ -21,7 +21,7 @@ import QuestionPage from "../components/QuestionPage";
 import { FilterSection } from "../components/Filters";
 import Chart from "../components/Chart";
 import { baseOption, xAxisBase, yAxisBase, MUTED, GRID, OTHER_LABEL, OTHER_COLOR, TEXT } from "../lib/theme";
-import { EVENTS, LABELS } from "../lib/constants";
+import { LABELS } from "../lib/constants";
 import type { Oleh } from "../lib/types";
 
 const QUESTION =
@@ -102,14 +102,29 @@ function before(r: Range): Range | null {
   return r[0] - len < 0 ? null : [r[0] - len, r[0] - 1];
 }
 
+// אירועים משמעותיים לעמוד הזה, מתוך data/events.csv (העמודה id). נבחרו אירועים חד-פעמיים שיכולים להשפיע
+// על העלייה (מלחמות, מגפה, מבצעי עלייה), בלי האירועים החוזרים (חגים וחופשות). הרשימה המשותפת EVENTS לא שונתה.
+interface Q3Event { id: string; label: string; short: string; group: string; year: number; month: number }
+const Q3_EVENTS: Q3Event[] = [
+  { id: "paris_attacks", label: "פיגועי נובמבר 2015 בפריז", short: "פיגועי פריז", group: "אירועים בעולם", year: 2015, month: 11 },
+  { id: "covid_2020", label: "מגפת הקורונה", short: "קורונה", group: "אירועים בעולם", year: 2020, month: 3 },
+  { id: "ukraine_invasion", label: "המלחמה בין רוסיה לאוקראינה", short: "רוסיה-אוקראינה", group: "אירועים בעולם", year: 2022, month: 2 },
+  { id: "russia_mobilization", label: "גיוס חלקי ברוסיה", short: "גיוס ברוסיה", group: "אירועים בעולם", year: 2022, month: 9 },
+  { id: "guardian_of_walls", label: "מבצע שומר החומות", short: "שומר החומות", group: "מלחמות בישראל", year: 2021, month: 5 },
+  { id: "swords_of_iron", label: 'מלחמת "חרבות ברזל"', short: "חרבות ברזל", group: "מלחמות בישראל", year: 2023, month: 10 },
+  { id: "twelve_day_war", label: "מלחמת 12 הימים עם איראן", short: "12 הימים", group: "מלחמות בישראל", year: 2025, month: 6 },
+  { id: "tzur_israel_1", label: "מבצע צור ישראל (עליית יהודי אתיופיה)", short: "צור ישראל", group: "מבצעי עלייה", year: 2020, month: 12 },
+];
+const EVENT_GROUPS = ["אירועים בעולם", "מלחמות בישראל", "מבצעי עלייה"];
+
 /** 12 חודשים מחודש האירוע ואילך (או עד סוף הנתונים). */
-function eventRange(e: (typeof EVENTS)[number]): Range {
+function eventRange(e: { year: number; month: number }): Range {
   const s = monthIndex(e.year, e.month);
   return [s, Math.min(s + 11, N_MONTHS - 1)];
 }
 
 export default function Q3Trends() {
-  const [range, setRange] = useState<Range>(eventRange(EVENTS[1])); // ברירת מחדל: המלחמה בין רוסיה לאוקראינה
+  const [range, setRange] = useState<Range>(eventRange(Q3_EVENTS.find((e) => e.id === "ukraine_invasion")!)); // ברירת מחדל: המלחמה בין רוסיה לאוקראינה
   const [unit, setUnit] = useState<Unit>("country");
   const [selected, setSelected] = useState<string>(ALL);
 
@@ -121,16 +136,24 @@ export default function Q3Trends() {
   const extra = (
     <>
       <FilterSection title="תקופה להשוואה">
-        {EVENTS.map((e) => {
-          const r = eventRange(e);
-          const active = r[0] === range[0] && r[1] === range[1];
-          return (
-            <Button key={e.label} fullWidth size="small" variant={active ? "contained" : "outlined"}
-              onClick={() => setRange(r)} sx={{ mb: 0.75, justifyContent: "flex-start" }}>
-              {e.label}
-            </Button>
-          );
-        })}
+        {EVENT_GROUPS.map((g) => (
+          <div key={g} style={{ marginBottom: "0.4rem" }}>
+            <div style={{ fontSize: "0.78rem", color: "#52606D", margin: "0.2rem 0" }}>{g}</div>
+            {Q3_EVENTS.filter((e) => e.group === g).sort((a, b) => a.year - b.year || a.month - b.month).map((e) => {
+              const r = eventRange(e);
+              const active = r[0] === range[0] && r[1] === range[1];
+              return (
+                <Button key={e.id} fullWidth size="small" variant={active ? "contained" : "outlined"}
+                  onClick={() => setRange(r)} sx={{ mb: 0.5, justifyContent: "space-between", textAlign: "right" }}>
+                  <span>{e.label}</span>
+                  <span style={{ opacity: 0.75, fontSize: "0.75rem", marginInlineStart: 6, whiteSpace: "nowrap" }}>
+                    {monthLabel(monthIndex(e.year, e.month))}
+                  </span>
+                </Button>
+              );
+            })}
+          </div>
+        ))}
         <div style={{ fontSize: "0.8rem", color: "#52606D" }}>
           או גררו על ציר הזמן כדי לבחור תקופה אחרת.
         </div>
@@ -373,9 +396,9 @@ function timelineOption(all: number[], sel: number[], byRegion: Map<Region, numb
   range: Range, ref: Range | null): EChartsOption {
   const rest = all.map((n, i) => n - sel[i]);
   // על ציר קטגוריות ECharts מקבל כאן את אינדקס החודש. תוויות האירועים מדורגות בגובה כדי שלא יעלו זו על זו.
-  const eventLines = EVENTS.map((e, i) => ({
-    // גרשיים עבריים (״) במקום מירכאות, כי ב-SVG המירכאות הרגילות קופצות לצד הלא נכון של הטקסט
-    name: e.label.replace(/"/g, "״"), xAxis: monthIndex(e.year, e.month), label: { distance: 4 + (i % 2) * 16 },
+  // שמות קצרים, ממוינים לפי תאריך ומדורגים בשלוש רמות גובה
+  const eventLines = [...Q3_EVENTS].sort((a, b) => monthIndex(a.year, a.month) - monthIndex(b.year, b.month)).map((e, i) => ({
+    name: e.short, xAxis: monthIndex(e.year, e.month), label: { distance: 4 + (i % 3) * 15 },
   }));
   // רקע התקופות: עמודה ברוחב מלא על ציר Y נסתר (0-1), מאחורי עמודות הנתונים
   const band = (g: Range | null, color: string) => ({
@@ -421,7 +444,7 @@ function timelineOption(all: number[], sel: number[], byRegion: Map<Region, numb
     ...baseOption(byRegionView ? "מספר העולים בכל חודש לפי אזור מוצא, 2015-2025" : selected === ALL ? "מספר העולים בכל חודש, 2015-2025" : `מספר העולים בכל חודש, ומתוכם ${selected}`),
     legend: { show: selected !== ALL || byRegionView, bottom: 0, right: 10, data: dataSeries.map((s) => s.name), textStyle: { color: TEXT }, itemWidth: 14, itemHeight: 10 },
     tooltip: { ...baseOption("").tooltip, trigger: "axis", formatter: tooltip, axisPointer: { type: "shadow" } },
-    grid: { left: 70, right: 30, top: 74, bottom: 70, containLabel: true },
+    grid: { left: 70, right: 30, top: 92, bottom: 70, containLabel: true },
     brush: { xAxisIndex: 0, brushType: "lineX", brushMode: "single", throttleType: "debounce", throttleDelay: 300,
       brushStyle: { color: "rgba(31,41,51,0.12)", borderColor: TEXT }, outOfBrush: { colorAlpha: 1 } },
     toolbox: { show: false },
