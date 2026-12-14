@@ -8,14 +8,19 @@
 //    כפתורי אירוע בוחרים 12 חודשים מהאירוע מול 12 החודשים שלפניו.
 // 3. תרשים משקולות (Dumbbell): שיעור כל ארץ מכלל העולים בשתי התקופות, על ציר משותף.
 //    לחיצה על ארץ מדגישה אותה בציר הזמן ומציגה את פירמידת הגיל שלה (Linking).
-// 4. פירמידת גיל ומין: עמודות מלאות לתקופה שנבחרה, ומסגרת כהה לתקופה שלפניה.
+// 4. פירמידת גיל ומין: עמודה כהה לתקופה שנבחרה ועמודה בהירה לתקופה שלפניה, זו לצד זו.
+//
+// שפת הצבעים של העמוד (שני כללים בלבד):
+// א. גוון = אזור מוצא (6 גוונים מפלטת Okabe-Ito, בטוחה לעיוורון צבעים). ארצות באותו אזור מקבלות
+//    גוונים של אותו צבע, מהכהה (הארץ הגדולה באזור) לבהיר. כך הקבוצה נראית כמשפחה אחת (Similarity).
+// ב. בהירות = תקופה: צבע מלא לתקופה שנבחרה, אותו צבע בגוון בהיר לתקופה שלפניה, בכל התרשימים.
 import { useMemo, useRef, useState } from "react";
 import type { EChartsOption } from "echarts";
 import { Button, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import QuestionPage from "../components/QuestionPage";
 import { FilterSection } from "../components/Filters";
 import Chart from "../components/Chart";
-import { baseOption, xAxisBase, yAxisBase, CATEGORICAL, MUTED, GRID, OTHER_LABEL } from "../lib/theme";
+import { baseOption, xAxisBase, yAxisBase, MUTED, GRID, OTHER_LABEL, OTHER_COLOR, TEXT } from "../lib/theme";
 import { EVENTS, LABELS } from "../lib/constants";
 import type { Oleh } from "../lib/types";
 
@@ -26,10 +31,61 @@ const FIRST_YEAR = 2015;
 const N_MONTHS = 11 * 12; // ינואר 2015 עד דצמבר 2025
 const TOP = 10; // מספר הארצות (או האזורים) בתרשים המשקולות
 const ALL = "כלל העולים";
-const SELECTED = CATEGORICAL[0]; // התקופה שנבחרה והארץ שנבחרה: כחול
-const BEFORE = "#52606D"; // התקופה שלפני: אפור כהה
-const PERIOD_FILL = "rgba(0,114,178,0.10)";
-const BEFORE_FILL = "rgba(82,96,109,0.10)";
+const NEUTRAL = "#3E4C59"; // כלל העולים (בלי ארץ נבחרת): אפור-כחלחל כהה
+const PERIOD_FILL = "rgba(31,41,51,0.11)"; // רקע התקופה שנבחרה: כהה יותר
+const BEFORE_FILL = "rgba(31,41,51,0.04)"; // רקע התקופה שלפני: בהיר יותר
+const LIGHT = 0.62; // כמה להבהיר את הצבע עבור התקופה שלפני
+
+// ---------- שפת הצבעים ----------
+
+interface Region { name: string; hue: string; subs: string[] }
+const REGIONS: Region[] = [
+  { name: "מזרח אירופה", hue: "#0072B2", subs: ["מזרח אירופה"] },
+  { name: "מערב אירופה", hue: "#E69F00", subs: ["מערב אירופה"] },
+  { name: "צפון אמריקה", hue: "#009E73", subs: ["צפון אמריקה"] },
+  { name: "דרום אמריקה", hue: "#CC79A7", subs: ["דרום אמריקה"] },
+  { name: "אפריקה", hue: "#D55E00", subs: ["שאר אפריקה", "ארצות ערב אפריקה"] },
+  { name: "אסיה, אוקיאניה ואחרות", hue: "#7B8794", subs: [] }, // כל השאר
+];
+const regionOf = (subcont: string) => REGIONS.find((g) => g.subs.includes(subcont)) ?? REGIONS[REGIONS.length - 1];
+
+/** מערבב צבע עם לבן: t=0 הצבע עצמו, t=1 לבן. */
+function tint(hex: string, t: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * t));
+  return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+// גוונים בתוך אזור: הארץ הגדולה בצבע המלא, והבאות בהירות יותר (עד 4 רמות שאפשר להבחין ביניהן)
+const SHADES = [0, 0.28, 0.48, 0.64];
+
+interface Palette {
+  color: (name: string) => string; // גוון הארץ או האזור
+  region: (name: string) => Region; // האזור שאליו שייכים
+}
+
+/** בונה את מפת הצבעים: לכל אזור גוון, ולארצות שבו גוונים לפי הגודל. */
+function buildPalette(rows: Oleh[], unit: Unit): Palette {
+  const count = new Map<string, number>();
+  const subOf = new Map<string, string>();
+  for (const r of rows) {
+    const k = unit === "country" ? r.country : r.subcont;
+    count.set(k, (count.get(k) ?? 0) + 1);
+    subOf.set(k, r.subcont);
+  }
+  const region = (k: string) => regionOf(subOf.get(k) ?? "");
+  const rank = new Map<Region, number>();
+  const colors = new Map<string, string>();
+  for (const k of [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)!)) {
+    const g = region(k);
+    const i = rank.get(g) ?? 0;
+    rank.set(g, i + 1);
+    colors.set(k, tint(g.hue, SHADES[Math.min(i, SHADES.length - 1)]));
+  }
+  return {
+    color: (k) => (k === OTHER_LABEL ? OTHER_COLOR : colors.get(k) ?? REGIONS[REGIONS.length - 1].hue),
+    region,
+  };
+}
 
 /** אינדקס חודש: 0 = ינואר 2015. */
 const monthIndex = (year: number, month: number) => (year - FIRST_YEAR) * 12 + (month - 1);
@@ -108,17 +164,20 @@ function Q3Charts({ rows, range, onRange, unit, selected, onSelect }: {
 }) {
   const key = (r: Oleh) => (unit === "country" ? r.country : r.subcont);
   const ref = before(range);
+  const pal = useMemo(() => buildPalette(rows, unit), [rows, unit]);
 
-  // מספר העולים בכל חודש: כולם, ומתוכם הקבוצה שנבחרה
+  // מספר העולים בכל חודש: לפי אזור (לתצוגת כלל העולים), ומתוכם הקבוצה שנבחרה
   const monthly = useMemo(() => {
     const all = new Array(N_MONTHS).fill(0);
     const sel = new Array(N_MONTHS).fill(0);
+    const byRegion = new Map<Region, number[]>(REGIONS.map((g) => [g, new Array(N_MONTHS).fill(0)]));
     for (const r of rows) {
       const i = monthIndex(r.year, r.month);
       all[i]++;
+      byRegion.get(regionOf(r.subcont))![i]++;
       if (selected !== ALL && key(r) === selected) sel[i]++;
     }
-    return { all, sel };
+    return { all, sel, byRegion };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, selected, unit]);
 
@@ -173,42 +232,54 @@ function Q3Charts({ rows, range, onRange, unit, selected, onSelect }: {
 
   const unitName = unit === "country" ? "ארץ" : "אזור";
   const selName = selected === ALL ? ALL : `עולי ${selected}`;
+  const selColor = selected === ALL ? NEUTRAL : pal.color(selected);
+  const nNow = pyramidRows(now).length;
+  const nPrev = pyramidRows(prev).length;
 
   return (
     <>
+      <HowTo unitName={unitName} />
+      <ColorKey />
+
+      <h2 style={h2Style}>1. מתי עלו? היקף העלייה בכל חודש</h2>
       <Chart
-        option={timelineOption(monthly.all, monthly.sel, selected, range, ref)}
-        height={420}
+        option={timelineOption(monthly.all, monthly.sel, monthly.byRegion, selected, pal.color(selected), range, ref)}
+        height={440}
         onEvents={{ brushEnd: onBrush, finished: onFinished }}
         caption={
-          `מספר העולים בכל חודש. רקע כחול: התקופה שנבחרה (${nowLabel}), רקע אפור: התקופה שלפניה באותו אורך` +
-          (ref ? ` (${prevLabel})` : ", שאין לה נתונים כי התקופה מתחילה ב-2015") +
-          `. גררו על התרשים כדי לבחור תקופה. ` +
           (selected === ALL
-            ? `לחצו על ${unitName} בתרשים שמתחת כדי לראות את העולים ממנה לאורך זמן.`
-            : `בכחול: ${selName}, על קו הבסיס. באפור: שאר העולים.`)
+            ? "כל עמודה היא חודש, והיא מחולקת לפי אזור המוצא של העולים. "
+            : `בצבע: ${selName}, על קו הבסיס כדי שיהיה קל להשוות את הגובה. באפור: שאר העולים. `) +
+          `הרקע הכהה הוא התקופה שנבחרה (${nowLabel}), והרקע הבהיר הוא התקופה שלפניה באותו אורך` +
+          (ref ? ` (${prevLabel})` : ", שאין לה נתונים כי התקופה מתחילה ב-2015") +
+          ". גררו על התרשים כדי לבחור תקופה אחרת. הקווים המקווקווים מסמנים אירועים."
         }
       />
       {ref ? (
         <>
+          <Summary now={now.length} prev={prev.length} bells={dumbbell} pal={pal} />
+
+          <h2 style={h2Style}>2. מאיפה עלו? חלקה של כל {unitName} לפני ואחרי</h2>
           <Chart
-            option={dumbbellOption(dumbbell, selected, unit, nowLabel, prevLabel)}
-            height={110 + groups.length * 34}
+            option={dumbbellOption(dumbbell, selected, unit, nowLabel, prevLabel, pal)}
+            height={120 + groups.length * 36}
             onEvents={{ click: onDumbbellClick }}
             caption={
-              `חלקה של כל ${unitName} מכלל העולים: עיגול כחול לתקופה שנבחרה, עיגול אפור חלול לתקופה שלפניה. ` +
-              `הקו מראה את גודל השינוי ואת כיוונו. מוצגות ${TOP} ה${unit === "country" ? "ארצות" : "אזורים"} הגדולים בשתי התקופות יחד. ` +
-              `לחצו על ${unitName} כדי להדגיש אותה בציר הזמן ולראות את הרכב הגיל והמין שלה.`
+              `כל שורה היא ${unitName}, בצבע של אזור המוצא שלה. העיגול הבהיר הוא התקופה שלפני, העיגול המלא הוא התקופה שנבחרה, ` +
+              `והקו ביניהם מראה כמה החלק השתנה ולאיזה כיוון. המספר בקצה השורה הוא השינוי בנקודות אחוז. מוצגות ${TOP} ה${unit === "country" ? "ארצות" : "אזורים"} הגדולים בשתי התקופות יחד. ` +
+              `לחצו על ${unitName} כדי להדגיש אותה בציר הזמן ולראות את הגיל והמין של העולים ממנה. לחיצה נוספת מבטלת את הבחירה.`
             }
           />
+
+          <h2 style={h2Style}>3. מי עלה? גיל ומין, {selName}</h2>
           <Chart
-            option={pyramidOption(pyramidRows(now), pyramidRows(prev), selName, nowLabel, prevLabel)}
-            height={520}
+            option={pyramidOption(pyramidRows(now), pyramidRows(prev), selName, nowLabel, prevLabel, selColor)}
+            height={540}
             caption={
-              `התפלגות הגיל והמין של ${selName}, באחוזים מכלל העולים בכל תקופה. ` +
-              `עמודות כחולות: התקופה שנבחרה (${pyramidRows(now).length.toLocaleString("he-IL")} עולים). ` +
-              `מסגרת אפורה: התקופה שלפניה (${pyramidRows(prev).length.toLocaleString("he-IL")} עולים). ` +
-              `שימו לב: תקופה עם מעט עולים מראה התפלגות פחות יציבה.`
+              `התפלגות הגיל והמין של ${selName}, באחוזים מכלל העולים בכל תקופה. גברים משמאל ונשים מימין. ` +
+              `בכל קבוצת גיל, העמודה הכהה היא התקופה שנבחרה (${nNow.toLocaleString("he-IL")} עולים) ` +
+              `והעמודה הבהירה היא התקופה שלפניה (${nPrev.toLocaleString("he-IL")} עולים). ` +
+              `שימו לב: בתקופה עם מעט עולים ההתפלגות פחות יציבה.`
             }
           />
         </>
@@ -219,9 +290,87 @@ function Q3Charts({ rows, range, onRange, unit, selected, onSelect }: {
   );
 }
 
+// ---------- הסברים מעל התרשימים ----------
+
+const h2Style = { fontSize: "1.2rem", marginTop: "1.75rem" };
+
+/** שלושה צעדים: איך משתמשים בעמוד. */
+function HowTo({ unitName }: { unitName: string }) {
+  const steps = [
+    "בוחרים תקופה: כפתור אירוע בצד, או גרירה על ציר הזמן.",
+    "משווים: מה השתנה בחלקה של כל " + unitName + " לעומת התקופה שלפני.",
+    "לוחצים על " + unitName + " כדי לראות אותה לאורך זמן ואת הגיל והמין של העולים ממנה.",
+  ];
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", margin: "0.75rem 0 1rem" }}>
+      {steps.map((t, i) => (
+        <div key={i} style={{ display: "flex", gap: "0.6rem", alignItems: "flex-start", background: "#F3F5F7", borderRadius: 8, padding: "0.6rem 0.75rem" }}>
+          <span style={{ flex: "0 0 auto", width: 26, height: 26, borderRadius: 13, background: TEXT, color: "#fff",
+            display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 700 }}>{i + 1}</span>
+          <span style={{ fontSize: "0.92rem", lineHeight: 1.45 }}>{t}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** מקרא הצבעים של כל העמוד: גוון לכל אזור, גוונים שלו לארצות, ובהירות לתקופה. */
+function ColorKey() {
+  return (
+    <div style={{ border: "1px solid #E4E7EB", borderRadius: 8, padding: "0.6rem 0.9rem", fontSize: "0.88rem" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem 1.2rem", alignItems: "center" }}>
+        <strong>צבע = אזור מוצא:</strong>
+        {REGIONS.map((g) => (
+          <span key={g.name} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <span style={{ display: "inline-flex" }}>
+              {SHADES.map((t) => (
+                <span key={t} style={{ width: 11, height: 14, background: tint(g.hue, t) }} />
+              ))}
+            </span>
+            {g.name}
+          </span>
+        ))}
+      </div>
+      <div style={{ color: "#52606D", marginTop: 4 }}>
+        ארצות מאותו אזור מקבלות גוונים של אותו צבע: הכהה ביותר לארץ הגדולה באזור. בכל התרשימים, צבע מלא הוא התקופה שנבחרה
+        וצבע בהיר הוא התקופה שלפניה.
+      </div>
+    </div>
+  );
+}
+
+/** מספרים מרכזיים על ההשוואה בין שתי התקופות. */
+function Summary({ now, prev, bells, pal }: { now: number; prev: number; bells: Bell[]; pal: Palette }) {
+  const change = prev ? (now / prev - 1) * 100 : 0;
+  const real = bells.filter((b) => b.name !== OTHER_LABEL);
+  const up = [...real].sort((a, b) => (b.now - b.prev) - (a.now - a.prev))[0];
+  const down = [...real].sort((a, b) => (a.now - a.prev) - (b.now - b.prev))[0];
+  const pp = (b: Bell) => {
+    const d = (b.now - b.prev) * 100;
+    return `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} נק׳ אחוז`;
+  };
+  const card = (title: string, value: string, sub: string, color: string) => (
+    <div style={{ borderTop: `4px solid ${color}`, background: "#F8F9FA", borderRadius: 6, padding: "0.55rem 0.75rem" }}>
+      <div style={{ color: "#52606D", fontSize: "0.85rem" }}>{title}</div>
+      <div style={{ fontSize: "1.45rem", fontWeight: 700, color: TEXT }}>{value}</div>
+      <div style={{ color: "#52606D", fontSize: "0.82rem" }}>{sub}</div>
+    </div>
+  );
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.75rem", margin: "0.25rem 0 0.5rem" }}>
+      {card("עולים בתקופה שנבחרה", now.toLocaleString("he-IL"), `לעומת ${prev.toLocaleString("he-IL")} בתקופה שלפני`, NEUTRAL)}
+      {card("שינוי בהיקף העלייה", `${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(0)}%`,
+        change >= 0 ? "יותר עולים מבתקופה שלפני" : "פחות עולים מבתקופה שלפני", NEUTRAL)}
+      {up && card("החלק שגדל הכי הרבה", up.name, pp(up), pal.region(up.name).hue)}
+      {down && card("החלק שקטן הכי הרבה", down.name, pp(down), pal.region(down.name).hue)}
+    </div>
+  );
+}
+
 // ---------- ציר הזמן ----------
 
-function timelineOption(all: number[], sel: number[], selected: string, range: Range, ref: Range | null): EChartsOption {
+function timelineOption(all: number[], sel: number[], byRegion: Map<Region, number[]>, selected: string, selColor: string,
+  range: Range, ref: Range | null): EChartsOption {
   const rest = all.map((n, i) => n - sel[i]);
   // על ציר קטגוריות ECharts מקבל כאן את אינדקס החודש. תוויות האירועים מדורגות בגובה כדי שלא יעלו זו על זו.
   const eventLines = EVENTS.map((e, i) => ({
@@ -235,46 +384,49 @@ function timelineOption(all: number[], sel: number[], selected: string, range: R
     itemStyle: { color }, emphasis: { disabled: true }, tooltip: { show: false },
   });
 
+  const regions = [...byRegion.entries()];
   const tooltip = (p: unknown) => {
     const arr = p as { dataIndex: number }[];
     if (!arr.length) return "";
     const i = arr[0].dataIndex;
-    return `<b>${monthLabel(i)}</b><br/>${all[i].toLocaleString("he-IL")} עולים` +
-      (selected !== ALL ? `<br/>מתוכם ${selected}: ${sel[i].toLocaleString("he-IL")}` : "");
+    let html = `<b>${monthLabel(i)}</b><br/>${all[i].toLocaleString("he-IL")} עולים`;
+    if (selected !== ALL) return html + `<br/>מתוכם ${selected}: <b>${sel[i].toLocaleString("he-IL")}</b>`;
+    for (const [g, v] of [...regions].reverse()) {
+      if (v[i]) html += `<br/><span style="color:${g.hue}">■</span> ${g.name}: ${v[i].toLocaleString("he-IL")}`;
+    }
+    return html;
   };
 
+  const eventMark = {
+    symbol: "none", silent: true,
+    lineStyle: { type: "dashed" as const, color: TEXT, width: 1 },
+    label: { formatter: "{b}", color: TEXT, fontSize: 11, position: "end" as const },
+    data: eventLines,
+  };
+  const dataBar = { type: "bar" as const, stack: "n", barWidth: "78%", barGap: "-100%" };
+  const dataSeries = selected === ALL
+    ? regions.map(([g, v], k) => ({ ...dataBar, name: g.name, data: v, itemStyle: { color: g.hue },
+        ...(k === 0 ? { markLine: eventMark } : {}) }))
+    : [
+        { ...dataBar, name: selected, data: sel, itemStyle: { color: selColor }, markLine: eventMark },
+        { ...dataBar, name: "שאר העולים", data: rest, itemStyle: { color: MUTED } },
+      ];
+
   return {
-    ...baseOption(selected === ALL ? "מספר העולים בכל חודש, 2015-2025" : `מספר העולים בכל חודש, ומתוכם ${selected}`),
-    legend: { show: selected !== ALL, bottom: 0, right: 10, data: [selected, "שאר העולים"] },
-    tooltip: { ...baseOption("").tooltip, trigger: "axis", formatter: tooltip },
-    grid: { left: 70, right: 30, top: 70, bottom: 70, containLabel: true },
+    ...baseOption(selected === ALL ? "מספר העולים בכל חודש לפי אזור מוצא, 2015-2025" : `מספר העולים בכל חודש, ומתוכם ${selected}`),
+    legend: { bottom: 0, right: 10, data: dataSeries.map((s) => s.name), textStyle: { color: TEXT }, itemWidth: 14, itemHeight: 10 },
+    tooltip: { ...baseOption("").tooltip, trigger: "axis", formatter: tooltip, axisPointer: { type: "shadow" } },
+    grid: { left: 70, right: 30, top: 74, bottom: 70, containLabel: true },
     brush: { xAxisIndex: 0, brushType: "lineX", brushMode: "single", throttleType: "debounce", throttleDelay: 300,
-      brushStyle: { color: "rgba(0,114,178,0.15)", borderColor: SELECTED }, outOfBrush: { colorAlpha: 1 } },
+      brushStyle: { color: "rgba(31,41,51,0.12)", borderColor: TEXT }, outOfBrush: { colorAlpha: 1 } },
     toolbox: { show: false },
     xAxis: {
       ...xAxisBase("חודש העלייה"), type: "category", data: axisLabels,
-      axisLabel: { color: "#1F2933", interval: (i: number) => i % 12 === 0, formatter: (v: string) => v.slice(0, 4) },
+      axisLabel: { color: TEXT, interval: (i: number) => i % 12 === 0, formatter: (v: string) => v.slice(0, 4) },
       axisTick: { alignWithLabel: true, interval: (i: number) => i % 12 === 0 },
     },
     yAxis: [{ ...yAxisBase(LABELS.n), type: "value" }, { type: "value", min: 0, max: 1, show: false }],
-    series: [
-      band(range, PERIOD_FILL),
-      band(ref, BEFORE_FILL),
-      {
-        type: "bar", name: selected === ALL ? ALL : selected, stack: "n", barWidth: "75%", barGap: "-100%",
-        data: selected === ALL ? all : sel,
-        itemStyle: { color: selected === ALL ? "#7B8794" : SELECTED },
-        markLine: {
-          symbol: "none", silent: true,
-          lineStyle: { type: "dashed", color: "#1F2933", width: 1 },
-          label: { formatter: "{b}", color: "#1F2933", fontSize: 11, position: "end" },
-          data: eventLines,
-        },
-      },
-      ...(selected === ALL ? [] : [{
-        type: "bar" as const, name: "שאר העולים", stack: "n", barWidth: "75%", barGap: "-100%", data: rest, itemStyle: { color: MUTED },
-      }]),
-    ],
+    series: [band(range, PERIOD_FILL), band(ref, BEFORE_FILL), ...dataSeries],
   } as EChartsOption;
 }
 
@@ -315,12 +467,14 @@ function buildDumbbell(now: Oleh[], prev: Oleh[], key: (r: Oleh) => string): Bel
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
-function dumbbellOption(bells: Bell[], selected: string, unit: Unit, nowLabel: string, prevLabel: string): EChartsOption {
+function dumbbellOption(bells: Bell[], selected: string, unit: Unit, nowLabel: string, prevLabel: string,
+  pal: Palette): EChartsOption {
   // ממוינים לפי השיעור בתקופה שנבחרה; "אחר" תמיד אחרון
   const sorted = [...bells.filter((b) => b.name !== OTHER_LABEL).sort((x, y) => y.now - x.now),
     ...bells.filter((b) => b.name === OTHER_LABEL)];
   const names = sorted.map((b) => b.name);
   const dim = (b: Bell) => selected !== ALL && b.name !== selected;
+  const hue = (b: Bell) => (b.name === OTHER_LABEL ? "#7B8794" : pal.color(b.name));
   const tooltip = (p: unknown) => {
     const b = sorted[(p as { dataIndex: number }).dataIndex];
     const diff = (b.now - b.prev) * 100;
@@ -328,43 +482,55 @@ function dumbbellOption(bells: Bell[], selected: string, unit: Unit, nowLabel: s
       `${prevLabel}: ${pct(b.prev)} (${b.nPrev.toLocaleString("he-IL")} עולים)<br/>` +
       `<b>שינוי: ${diff >= 0 ? "+" : ""}${diff.toFixed(1)} נקודות אחוז</b>`;
   };
+  // גודל השינוי (בנקודות אחוז) כתוב מימין לעיגול הימני בכל שורה, כדי שלא יעלה על הקו או על שמות השורות
+  const changeLabel = (b: Bell, show: boolean) => {
+    const d = (b.now - b.prev) * 100;
+    return { show, position: "right" as const, distance: 9, fontSize: 11, fontWeight: "bold" as const,
+      color: d >= 0 ? TEXT : "#52606D", opacity: dim(b) ? 0.3 : 1,
+      formatter: `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}` };
+  };
   const point = (v: (b: Bell) => number) => sorted.map((b, i) => ({ name: b.name, value: [v(b) * 100, i] }));
 
   return {
-    ...baseOption(`חלקה של כל ${unit === "country" ? "ארץ מוצא" : "אזור מוצא"} מכלל העולים: התקופה שנבחרה מול התקופה שלפניה`),
-    legend: { bottom: 0, right: 10, data: ["התקופה שנבחרה", "התקופה שלפני"] },
+    ...baseOption(`חלקה של כל ${unit === "country" ? "ארץ מוצא" : "אזור מוצא"} מכלל העולים: לפני ואחרי`),
+    legend: { bottom: 0, right: 10, data: ["התקופה שנבחרה", "התקופה שלפני"], textStyle: { color: TEXT } },
     tooltip: { ...baseOption("").tooltip, trigger: "item", formatter: tooltip },
     grid: { left: 20, right: 30, top: 60, bottom: 80, containLabel: true },
     xAxis: { ...xAxisBase("אחוז מכלל העולים בתקופה"), type: "value", min: 0,
-      axisLabel: { color: "#1F2933", formatter: "{value}%" }, splitLine: { show: true, lineStyle: { color: GRID } } },
+      axisLabel: { color: TEXT, formatter: "{value}%" }, splitLine: { show: true, lineStyle: { color: GRID } } },
     yAxis: { ...yAxisBase(""), type: "category", data: names, inverse: true, splitLine: { show: false },
-      axisLabel: { color: "#1F2933", fontWeight: ((v: string) => (v === selected ? "bold" : "normal")) as never } },
+      axisTick: { show: false },
+      axisLabel: { color: ((v: string) => (selected !== ALL && v !== selected ? "#9AA5B1" : TEXT)) as never, fontSize: 13,
+        fontWeight: ((v: string) => (v === selected ? "bold" : "normal")) as never } },
     series: [
       {
-        // הקו בין שתי התקופות: מקטע לכל שורה
+        // הקו בין שתי התקופות, בגוון בהיר של צבע השורה
         type: "custom", name: "שינוי", silent: true,
         renderItem: ((_: unknown, api: { value: (i: number) => number; coord: (v: number[]) => number[] }) => {
           const i = api.value(2);
           const a = api.coord([api.value(0), i]);
           const b = api.coord([api.value(1), i]);
           return { type: "line", shape: { x1: a[0], y1: a[1], x2: b[0], y2: b[1] },
-            style: { stroke: dim(sorted[i]) ? GRID : "#9AA5B1", lineWidth: 3 } };
+            style: { stroke: tint(hue(sorted[i]), 0.45), lineWidth: 5, opacity: dim(sorted[i]) ? 0.25 : 1, lineCap: "round" } };
         }) as never,
         data: sorted.map((b, i) => [b.prev * 100, b.now * 100, i]),
         encode: { x: [0, 1], y: 2 },
         z: 1,
       },
       {
-        type: "scatter", name: "התקופה שלפני", symbolSize: 12, z: 2,
+        type: "scatter", name: "התקופה שלפני", symbolSize: 13, z: 2,
         data: point((b) => b.prev).map((d, i) => ({ ...d,
-          itemStyle: { color: "#FFFFFF", borderColor: BEFORE, borderWidth: 2, opacity: dim(sorted[i]) ? 0.3 : 1 } })),
-        itemStyle: { color: "#FFFFFF", borderColor: BEFORE, borderWidth: 2 },
+          itemStyle: { color: tint(hue(sorted[i]), LIGHT), borderColor: hue(sorted[i]), borderWidth: 1.5,
+            opacity: dim(sorted[i]) ? 0.25 : 1 },
+          label: changeLabel(sorted[i], sorted[i].now < sorted[i].prev) })),
+        itemStyle: { color: tint(NEUTRAL, LIGHT), borderColor: NEUTRAL, borderWidth: 1.5 },
       },
       {
-        type: "scatter", name: "התקופה שנבחרה", symbolSize: 13, z: 3,
+        type: "scatter", name: "התקופה שנבחרה", symbolSize: 15, z: 3,
         data: point((b) => b.now).map((d, i) => ({ ...d,
-          itemStyle: { color: SELECTED, opacity: dim(sorted[i]) ? 0.3 : 1 } })),
-        itemStyle: { color: SELECTED },
+          itemStyle: { color: hue(sorted[i]), borderColor: "#fff", borderWidth: 1, opacity: dim(sorted[i]) ? 0.25 : 1 },
+          label: changeLabel(sorted[i], sorted[i].now >= sorted[i].prev) })),
+        itemStyle: { color: NEUTRAL },
       },
     ],
   } as EChartsOption;
@@ -372,7 +538,8 @@ function dumbbellOption(bells: Bell[], selected: string, unit: Unit, nowLabel: s
 
 // ---------- פירמידת גיל ומין ----------
 
-function pyramidOption(now: Oleh[], prev: Oleh[], who: string, nowLabel: string, prevLabel: string): EChartsOption {
+function pyramidOption(now: Oleh[], prev: Oleh[], who: string, nowLabel: string, prevLabel: string,
+  color: string): EChartsOption {
   const bands = Array.from({ length: 17 }, (_, i) => i * 5);
   const bandLabel = (a: number) => (a === 80 ? "80 ומעלה" : `${a}-${a + 4}`);
   const shares = (rs: Oleh[], gender: string) => {
@@ -383,23 +550,25 @@ function pyramidOption(now: Oleh[], prev: Oleh[], who: string, nowLabel: string,
   };
   const genders = ["זכר", "נקבה"];
   const sign = (g: string) => (g === "זכר" ? -1 : 1);
+  // שתי ערימות (stack): אחת לכל תקופה. כך הגברים (שליליים) והנשים (חיוביים) של אותה תקופה באותה שורה,
+  // והתקופות זו לצד זו, בלי שעמודה אחת תסתיר את השנייה.
   const series = genders.flatMap((g) => [
     {
-      type: "bar" as const, name: "התקופה שנבחרה", stack: undefined, barWidth: "70%",
-      data: shares(now, g).map((v) => sign(g) * v),
-      itemStyle: { color: SELECTED, opacity: 0.85 },
+      type: "bar" as const, name: "התקופה שלפני", stack: "prev", barWidth: "42%", barGap: "8%",
+      data: shares(prev, g).map((v) => sign(g) * v),
+      itemStyle: { color: tint(color, LIGHT) },
     },
     {
-      type: "bar" as const, name: "התקופה שלפני", barGap: "-100%", barWidth: "70%",
-      data: shares(prev, g).map((v) => sign(g) * v),
-      itemStyle: { color: "transparent", borderColor: BEFORE, borderWidth: 1.5 },
+      type: "bar" as const, name: "התקופה שנבחרה", stack: "now", barWidth: "42%",
+      data: shares(now, g).map((v) => sign(g) * v),
+      itemStyle: { color },
     },
   ]);
   const max = Math.ceil(Math.max(...genders.flatMap((g) => [...shares(now, g), ...shares(prev, g)]), 1));
 
   return {
     ...baseOption(`גיל ומין בעת העלייה, ${who}`),
-    legend: { bottom: 0, right: 10, data: ["התקופה שנבחרה", "התקופה שלפני"] },
+    legend: { bottom: 0, right: 10, data: ["התקופה שנבחרה", "התקופה שלפני"], textStyle: { color: TEXT } },
     tooltip: {
       ...baseOption("").tooltip, trigger: "axis", axisPointer: { type: "shadow" },
       formatter: (p: unknown) => {
@@ -410,21 +579,21 @@ function pyramidOption(now: Oleh[], prev: Oleh[], who: string, nowLabel: string,
           return `${txt}: ${Math.abs(v).toFixed(1)}%`;
         };
         return `<b>גיל ${bandLabel(bands[i])}</b><br/>` +
-          `גברים, ${line(0, nowLabel)}<br/>גברים, ${line(1, prevLabel)}<br/>` +
-          `נשים, ${line(2, nowLabel)}<br/>נשים, ${line(3, prevLabel)}`;
+          `גברים, ${line(1, nowLabel)}<br/>גברים, ${line(0, prevLabel)}<br/>` +
+          `נשים, ${line(3, nowLabel)}<br/>נשים, ${line(2, prevLabel)}`;
       },
     },
-    grid: { left: 70, right: 30, top: 70, bottom: 80, containLabel: true },
+    grid: { left: 70, right: 30, top: 74, bottom: 80, containLabel: true },
     xAxis: {
-      ...xAxisBase("אחוז מכלל העולים בתקופה (שמאל: גברים, ימין: נשים)"), type: "value", min: -max, max,
-      axisLabel: { color: "#1F2933", formatter: (v: number) => `${Math.abs(v)}%` },
+      ...xAxisBase("אחוז מכלל העולים בתקופה"), type: "value", min: -max, max,
+      axisLabel: { color: TEXT, formatter: (v: number) => `${Math.abs(v)}%` },
       splitLine: { show: true, lineStyle: { color: GRID } },
     },
     yAxis: { ...yAxisBase(LABELS.ageBand), type: "category", data: bands.map(bandLabel), axisTick: { show: false },
       axisLine: { show: false } },
     graphic: [
-      { type: "text", left: "18%", top: 40, style: { text: "גברים", fontSize: 13, fontWeight: "bold", fill: "#1F2933" } },
-      { type: "text", right: "8%", top: 40, style: { text: "נשים", fontSize: 13, fontWeight: "bold", fill: "#1F2933" } },
+      { type: "text", left: "22%", top: 44, style: { text: "גברים", fontSize: 14, fontWeight: "bold", fill: TEXT } },
+      { type: "text", right: "12%", top: 44, style: { text: "נשים", fontSize: 14, fontWeight: "bold", fill: TEXT } },
     ],
     series,
   } as EChartsOption;
