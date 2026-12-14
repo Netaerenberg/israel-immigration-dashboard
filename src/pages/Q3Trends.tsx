@@ -243,12 +243,12 @@ function Q3Charts({ rows, range, onRange, unit, selected, onSelect }: {
 
       <h2 style={h2Style}>1. מתי עלו? היקף העלייה בכל חודש</h2>
       <Chart
-        option={timelineOption(monthly.all, monthly.sel, monthly.byRegion, selected, pal.color(selected), range, ref)}
+        option={timelineOption(monthly.all, monthly.sel, monthly.byRegion, selected, pal.color(selected), unit, range, ref)}
         height={440}
         onEvents={{ brushEnd: onBrush, finished: onFinished }}
         caption={
           (selected === ALL
-            ? "כל עמודה היא חודש, והיא מחולקת לפי אזור המוצא של העולים. "
+            ? (unit === "subcont" ? "כל עמודה היא חודש, והיא מחולקת לפי אזור המוצא של העולים. " : "כל עמודה היא מספר העולים בחודש אחד. ")
             : `בצבע: ${selName}, על קו הבסיס כדי שיהיה קל להשוות את הגובה. באפור: שאר העולים. `) +
           `הרקע הכהה הוא התקופה שנבחרה (${nowLabel}), והרקע הבהיר הוא התקופה שלפניה באותו אורך` +
           (ref ? ` (${prevLabel})` : ", שאין לה נתונים כי התקופה מתחילה ב-2015") +
@@ -369,7 +369,7 @@ function Summary({ now, prev, bells, pal }: { now: number; prev: number; bells: 
 
 // ---------- ציר הזמן ----------
 
-function timelineOption(all: number[], sel: number[], byRegion: Map<Region, number[]>, selected: string, selColor: string,
+function timelineOption(all: number[], sel: number[], byRegion: Map<Region, number[]>, selected: string, selColor: string, unit: Unit,
   range: Range, ref: Range | null): EChartsOption {
   const rest = all.map((n, i) => n - sel[i]);
   // על ציר קטגוריות ECharts מקבל כאן את אינדקס החודש. תוויות האירועים מדורגות בגובה כדי שלא יעלו זו על זו.
@@ -391,6 +391,7 @@ function timelineOption(all: number[], sel: number[], byRegion: Map<Region, numb
     const i = arr[0].dataIndex;
     let html = `<b>${monthLabel(i)}</b><br/>${all[i].toLocaleString("he-IL")} עולים`;
     if (selected !== ALL) return html + `<br/>מתוכם ${selected}: <b>${sel[i].toLocaleString("he-IL")}</b>`;
+    if (unit !== "subcont") return html;
     for (const [g, v] of [...regions].reverse()) {
       if (v[i]) html += `<br/><span style="color:${g.hue}">■</span> ${g.name}: ${v[i].toLocaleString("he-IL")}`;
     }
@@ -404,7 +405,11 @@ function timelineOption(all: number[], sel: number[], byRegion: Map<Region, numb
     data: eventLines,
   };
   const dataBar = { type: "bar" as const, stack: "n", barWidth: "78%", barGap: "-100%" };
-  const dataSeries = selected === ALL
+  // בהשוואה לפי ארצות: עמודה אחת בצבע של כלל העולים, בלי מקרא של אזורים. בהשוואה לפי אזורים: חלוקה לפי אזור.
+  const byRegionView = selected === ALL && unit === "subcont";
+  const dataSeries = selected === ALL && !byRegionView
+    ? [{ ...dataBar, name: ALL, data: all, itemStyle: { color: NEUTRAL }, markLine: eventMark }]
+    : byRegionView
     ? regions.map(([g, v], k) => ({ ...dataBar, name: g.name, data: v, itemStyle: { color: g.hue },
         ...(k === 0 ? { markLine: eventMark } : {}) }))
     : [
@@ -413,8 +418,8 @@ function timelineOption(all: number[], sel: number[], byRegion: Map<Region, numb
       ];
 
   return {
-    ...baseOption(selected === ALL ? "מספר העולים בכל חודש לפי אזור מוצא, 2015-2025" : `מספר העולים בכל חודש, ומתוכם ${selected}`),
-    legend: { bottom: 0, right: 10, data: dataSeries.map((s) => s.name), textStyle: { color: TEXT }, itemWidth: 14, itemHeight: 10 },
+    ...baseOption(byRegionView ? "מספר העולים בכל חודש לפי אזור מוצא, 2015-2025" : selected === ALL ? "מספר העולים בכל חודש, 2015-2025" : `מספר העולים בכל חודש, ומתוכם ${selected}`),
+    legend: { show: selected !== ALL || byRegionView, bottom: 0, right: 10, data: dataSeries.map((s) => s.name), textStyle: { color: TEXT }, itemWidth: 14, itemHeight: 10 },
     tooltip: { ...baseOption("").tooltip, trigger: "axis", formatter: tooltip, axisPointer: { type: "shadow" } },
     grid: { left: 70, right: 30, top: 74, bottom: 70, containLabel: true },
     brush: { xAxisIndex: 0, brushType: "lineX", brushMode: "single", throttleType: "debounce", throttleDelay: 300,
