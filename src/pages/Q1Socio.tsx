@@ -175,7 +175,7 @@ function Q1Charts({ rows, shares, periodLabel, selected, onSelect }: {
         </div>
         <Chart
           option={gridOpt}
-          height={40 + Math.ceil(profiles.length / 2) * 150}
+          height={70 + Math.ceil(profiles.length / 2) * 150}
           onEvents={onEvents}
           caption={missing ? `${missing.toLocaleString("he-IL")} עולים ביישובים שלא הותאמו למדד אינם נכללים.` : "כל העולים בתקופה הותאמו למדד."}
         />
@@ -187,7 +187,7 @@ function Q1Charts({ rows, shares, periodLabel, selected, onSelect }: {
         {sel && townsOpt ? (
           <Chart
             option={townsOpt}
-            height={60 + Math.min(TOP_TOWNS, nTowns) * 26}
+            height={90 + Math.max(3, Math.min(TOP_TOWNS, nTowns)) * 28}
             caption="היישובים של העמודה הכתומה בגרפי הארצות."
           />
         ) : (
@@ -376,7 +376,10 @@ function gridOption(profiles: CountryProfile[], shares: number[], yMax: number, 
     grid.push({ left: b.left, right: b.right, top: b.top, height: b.height });
     const lastRow = Math.floor(i / 2) === nRows - 1;
     const xa = { type: "category", gridIndex: i, data: CLUSTERS.map(String), axisTick: { show: false },
-      axisLine: { lineStyle: { color: AXIS } }, axisLabel: { show: lastRow, color: TEXT, fontSize: 11 } };
+      axisLine: { lineStyle: { color: AXIS } }, axisLabel: { show: lastRow, color: TEXT, fontSize: 11 },
+      // שם הציר רק בשורה התחתונה, כדי לא לחזור עליו בכל גרף
+      ...(lastRow ? { name: "אשכול חברתי-כלכלי (1 נמוך, 10 גבוה)", nameLocation: "middle", nameGap: 26,
+        nameTextStyle: { color: TEXT, fontSize: 12 } } : {}) };
     xAxis.push(xa, { ...xa, show: false }); // שני צירים: אחד לצל ואחד לעמודה הכחולה, כדי ששתיהן ימורכזו
     yAxis.push({ type: "value", gridIndex: i, min: 0, max: yMax, show: false });
 
@@ -438,7 +441,7 @@ function townsOption(rows: Oleh[], sel: { country: string; cluster: number }): E
     yAxis: { type: "category", inverse: true, data: top.map(([t]) => t), axisLabel: { color: TEXT },
       axisLine: { lineStyle: { color: AXIS } }, axisTick: { show: false } },
     series: [{
-      type: "bar", barWidth: "60%", itemStyle: { color: HIGHLIGHT }, data: top.map(([, n]) => n),
+      type: "bar", barWidth: "60%", barMaxWidth: 22, itemStyle: { color: HIGHLIGHT }, data: top.map(([, n]) => n),
       label: { show: true, position: "right", color: TEXT, formatter: (p: unknown) => (p as { value: number }).value.toLocaleString("he-IL") },
     }],
   } as EChartsOption;
