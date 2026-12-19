@@ -1,4 +1,5 @@
 // ציר הזמן של שאלה 3: אינדקסי חודשים, תקופות להשוואה ואירועים.
+import type { Period } from "../../components/PeriodFilters";
 const FIRST_YEAR = 2015;
 export const N_MONTHS = 11 * 12; // ינואר 2015 עד דצמבר 2025
 
@@ -32,10 +33,39 @@ export const Q3_EVENTS: Q3Event[] = [
 ];
 export const EVENT_GROUPS = ["אירועים בעולם", "מלחמות בישראל", "מבצעי עלייה"];
 
-/** 12 חודשים מחודש האירוע ואילך (או עד סוף הנתונים). */
-export function eventRange(e: { year: number; month: number }): Range {
+// התקופות של פאנל הסינון, זהות לשאלות 1 ו-2 (לפי מדד הלמ"ס), כדי שהפאנל ייראה אותו דבר בכל העמודים.
+// בעמוד הזה התקופה (או השנה) קובעת את חלון הזמן של העמוד: את ציר הזמן ואת האירועים שאפשר לבחור.
+export const PERIODS: Period[] = [
+  { index: 2015, years: [2015, 2019], label: "2015-2019 (מדד 2015)" },
+  { index: 2020, years: [2020, 2025], label: "2020-2025 (מדד 2020)" },
+];
+export const LATEST_PERIOD = PERIODS[PERIODS.length - 1];
+
+/** חלון הזמן לפי הסינון: כל שנות התקופה, או שנה אחת. */
+export function windowOf(period: Period, year: number | null): Range {
+  const [a, b] = year === null ? period.years : [year, year];
+  return [monthIndex(a, 1), monthIndex(b, 12)];
+}
+
+export const inside = (r: Range, w: Range) => r[0] >= w[0] && r[1] <= w[1];
+
+/** 12 חודשים מחודש האירוע ואילך, עד סוף החלון (או סוף הנתונים). */
+export function eventRange(e: { year: number; month: number }, w: Range = [0, N_MONTHS - 1]): Range {
   const s = monthIndex(e.year, e.month);
-  return [s, Math.min(s + 11, N_MONTHS - 1)];
+  return [s, Math.min(s + 11, w[1])];
+}
+
+/** האירועים שמתחילים בתוך החלון. */
+export const eventsIn = (w: Range) => Q3_EVENTS.filter((e) => {
+  const i = monthIndex(e.year, e.month);
+  return i >= w[0] && i <= w[1];
+});
+
+/** תקופת ברירת מחדל לחלון: אירוע שבתוכו ויש לפניו תקופה להשוואה, ואם אין, 12 החודשים האחרונים של החלון. */
+export function defaultRange(w: Range): Range {
+  const ok = eventsIn(w).filter((e) => before(eventRange(e, w)) !== null);
+  const e = ok.find((x) => x.id === "ukraine_invasion") ?? ok[0];
+  return e ? eventRange(e, w) : [Math.max(w[0], w[1] - 11), w[1]];
 }
 
 /** התקופה במילים: "פבר׳ 2022 עד ינו׳ 2023". */
