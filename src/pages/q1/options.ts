@@ -45,7 +45,7 @@ export function referenceOption(shares: number[], examples: string[]): EChartsOp
   } as EChartsOption;
 }
 
-export function gridOption(profiles: CountryProfile[], shares: number[], yMax: number, sel: Selection | null, dimOthers: boolean,
+export function gridOption(profiles: CountryProfile[], yMax: number, sel: Selection | null, dimOthers: boolean,
   columns: number): EChartsOption {
   const nRows = Math.ceil(profiles.length / columns);
   // הגרף מצויר משמאל לימין, ולכן העמודה הימנית (הראשונה בקריאה) היא col 0
@@ -80,7 +80,7 @@ export function gridOption(profiles: CountryProfile[], shares: number[], yMax: n
 
     series.push({
       type: "bar", name: "כלל האוכלוסייה", xAxisIndex: 2 * i, yAxisIndex: i, barWidth: "72%", barMinHeight: 2, silent: true,
-      itemStyle: { color: POP }, data: shares,
+      itemStyle: { color: POP }, data: p.pop,
     });
     series.push({
       type: "bar", name: "עולי הארץ", xAxisIndex: 2 * i + 1, yAxisIndex: i, barWidth: "26%", cursor: "pointer",
@@ -89,7 +89,7 @@ export function gridOption(profiles: CountryProfile[], shares: number[], yMax: n
         const dim = dimOthers && sel !== null && sel.cluster !== cluster;
         const isSel = sel !== null && sel.country === p.country && sel.cluster === cluster;
         return {
-          value: s, country: p.country, cluster, n: p.counts[k],
+          value: s, country: p.country, cluster, n: p.counts[k], pop: p.pop[k],
           itemStyle: { color: isSel ? HIGHLIGHT : dim || small ? FADED : OLIM },
           label: { show: (s >= LABEL_MIN && !dim) || isSel, position: "top", fontSize: isSel ? 13 : 11, fontWeight: isSel ? 800 : 600, color: isSel ? HIGHLIGHT : OLIM,
             formatter: `${Math.round(s * 100)}` },
@@ -103,11 +103,10 @@ export function gridOption(profiles: CountryProfile[], shares: number[], yMax: n
     title,
     legend: { show: false },
     tooltip: { ...baseOption().tooltip, trigger: "item", formatter: (q: unknown) => {
-      const d = (q as { data: { country: string; cluster: number; n: number; value: number } }).data;
-      const ps = shares[d.cluster - 1];
+      const d = (q as { data: { country: string; cluster: number; n: number; pop: number; value: number } }).data;
       return rtlTooltip(`<b>${d.country} · אשכול ${d.cluster}</b><br/>` +
         `${formatPercent(d.value)} מעולי ${d.country} נקלטו ביישובי האשכול (${formatNumber(d.n)} עולים)<br/>` +
-        `לעומת ${formatPercent(ps)} מכלל תושבי ישראל<br/><b>${times(d.value, ps)}</b>`);
+        `לעומת ${formatPercent(d.pop)} מכלל תושבי ישראל<br/><b>${times(d.value, d.pop)}</b>`);
     } },
     grid, xAxis, yAxis, series,
   } as EChartsOption;

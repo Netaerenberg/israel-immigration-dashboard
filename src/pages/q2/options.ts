@@ -67,24 +67,30 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
 }
 
 export function stripOption(rows: Oleh[], country: string, cluster: number | null): EChartsOption {
-  // יישוב -> [ערך מדד, אשכול, מספר עולים מהארץ]
-  const towns = new Map<string, { v: number; k: number; n: number }>();
+  // נקודה לכל יישוב ואשכול. יישוב שעבר אשכול בין שני המדדים מופיע בשתי נקודות, כמו במפת החום.
+  // ערך המדד הוא לפי המדד העדכני מבין אלה שבסינון.
+  const towns = new Map<string, { name: string; v: number; k: number; n: number; index: number }>();
   const all = country === ALL;
   for (const r of rows) {
     if (!all && r.country !== country) continue;
-    const t = towns.get(r.town);
-    if (t) t.n++;
-    else towns.set(r.town, { v: r.periValue!, k: r.peri!, n: 1 });
+    const id = `${r.town}|${r.peri}`;
+    let t = towns.get(id);
+    if (!t) towns.set(id, (t = { name: r.town, v: r.periValue!, k: r.peri!, n: 0, index: r.periIndex }));
+    t.n++;
+    if (r.periIndex > t.index) {
+      t.index = r.periIndex;
+      t.v = r.periValue!;
+    }
   }
-  const pts = [...towns.entries()].map(([name, t]) => ({ name, ...t }));
+  const pts = [...towns.values()];
   const hi = pts.filter((p) => cluster !== null && p.k === cluster);
   const lo = pts.filter((p) => !(cluster !== null && p.k === cluster));
-  const labelTop = new Set([...(cluster !== null ? hi : pts)].sort((a, b) => b.n - a.n).slice(0, 6).map((p) => p.name));
+  const labelTop = new Set([...(cluster !== null ? hi : pts)].sort((a, b) => b.n - a.n).slice(0, 6));
   const series = (data: typeof pts, color: string, name: string) => ({
     type: "scatter" as const, name,
     data: data.map((p) => ({
       name: p.name, value: [p.v, p.n, p.k],
-      label: { show: labelTop.has(p.name), formatter: p.name, position: "top" as const, color: TEXT, fontSize: 11 },
+      label: { show: labelTop.has(p), formatter: p.name, position: "top" as const, color: TEXT, fontSize: 11 },
     })),
     symbolSize: color === SELECT ? 11 : 8,
     labelLayout: { hideOverlap: true },

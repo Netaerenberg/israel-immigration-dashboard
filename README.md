@@ -69,7 +69,7 @@ docs/AI_USAGE.md             # תיעוד השימוש בכלי בינה מלא�
 | שאלה | קובץ | אחראית |
 | --- | --- | --- |
 | 1. רמה חברתית-כלכלית | `src/pages/Q1Socio.tsx` | תהל ולינוי |
-| 2. מרכז ופריפריה | `src/pages/Q2Periphery.tsx` | מאי |
+| 2. מרכז ופריפריה גאוגרפית | `src/pages/Q2Periphery.tsx` | מאי |
 | 3. שינויים לאורך זמן | `src/pages/Q3Trends.tsx` | נטע |
 | 4. חיזוי | `src/pages/Q4Prediction.tsx` | תהל ולינוי |
 

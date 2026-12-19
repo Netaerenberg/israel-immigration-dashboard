@@ -1,7 +1,8 @@
 // ציר הזמן של שאלה 3: אינדקסי חודשים, תקופות להשוואה ואירועים.
-import type { Period } from "../../components/PeriodFilters";
-const FIRST_YEAR = 2015;
-export const N_MONTHS = 11 * 12; // ינואר 2015 עד דצמבר 2025
+import { YEARS } from "../../lib/constants";
+
+const FIRST_YEAR = YEARS[0];
+export const N_MONTHS = YEARS.length * 12; // ינואר 2015 עד דצמבר 2025
 
 /** אינדקס חודש: 0 = ינואר 2015. */
 export const monthIndex = (year: number, month: number) => (year - FIRST_YEAR) * 12 + (month - 1);
@@ -33,21 +34,18 @@ export const Q3_EVENTS: Q3Event[] = [
 ];
 export const EVENT_GROUPS = ["אירועים בעולם", "מלחמות בישראל", "מבצעי עלייה"];
 
-// התקופות של פאנל הסינון, זהות לשאלות 1 ו-2 (לפי מדד הלמ"ס), כדי שהפאנל ייראה אותו דבר בכל העמודים.
-// בעמוד הזה התקופה (או השנה) קובעת את חלון הזמן של העמוד: את ציר הזמן ואת האירועים שאפשר לבחור.
-export const PERIODS: Period[] = [
-  { index: 2015, years: [2015, 2019], label: "2015-2019 (מדד 2015)" },
-  { index: 2020, years: [2020, 2025], label: "2020-2025 (מדד 2020)" },
-];
-export const LATEST_PERIOD = PERIODS[PERIODS.length - 1];
-
-/** חלון הזמן לפי הסינון: כל שנות התקופה, או שנה אחת. */
-export function windowOf(period: Period, year: number | null): Range {
-  const [a, b] = year === null ? period.years : [year, year];
-  return [monthIndex(a, 1), monthIndex(b, 12)];
+/**
+ * חלון הזמן לפי השנים שנבחרו (רשימה ריקה = כל השנים): מהשנה הראשונה עד האחרונה.
+ * הציר וההשוואה לתקופה שלפני צריכים זמן רציף, ולכן החלון כולל גם שנים שלא סומנו באמצע.
+ */
+export function windowOf(years: number[]): Range {
+  if (years.length === 0) return [0, N_MONTHS - 1];
+  return [monthIndex(years[0], 1), monthIndex(years[years.length - 1], 12)];
 }
+/** האם דילגו על שנים באמצע הבחירה (למשל 2016 ו-2022). */
+export const hasGap = (years: number[]) => years.length > 0 && years[years.length - 1] - years[0] + 1 > years.length;
 
-export const inside = (r: Range, w: Range) => r[0] >= w[0] && r[1] <= w[1];
+const inside = (r: Range, w: Range) => r[0] >= w[0] && r[1] <= w[1];
 
 /** 12 חודשים מחודש האירוע ואילך, עד סוף החלון (או סוף הנתונים). */
 export function eventRange(e: { year: number; month: number }, w: Range = [0, N_MONTHS - 1]): Range {
@@ -66,6 +64,21 @@ export function defaultRange(w: Range): Range {
   const ok = eventsIn(w).filter((e) => before(eventRange(e, w)) !== null);
   const e = ok.find((x) => x.id === "ukraine_invasion") ?? ok[0];
   return e ? eventRange(e, w) : [Math.max(w[0], w[1] - 11), w[1]];
+}
+
+/**
+ * התקופה להשוואה אחרי שינוי השנים. אירוע שנבחר נשאר נבחר, ומקבל שוב עד 12 חודשים לפי החלון החדש.
+ * תקופה שנבחרה בגרירה נשמרת כל עוד היא בתוך החלון. בכל מקרה אחר: ברירת המחדל של החלון.
+ */
+export function rangeAfterChange(r: Range, from: Range, to: Range): Range {
+  const same = (a: Range) => a[0] === r[0] && a[1] === r[1];
+  const event = eventsIn(from).find((e) => same(eventRange(e, from)));
+  if (event && eventsIn(to).includes(event)) {
+    const next = eventRange(event, to);
+    // לא מחליפים תקופה שיש לה השוואה בתקופה ארוכה יותר שאין לפניה מספיק נתונים (פיגועי פריז, נובמבר 2015)
+    return before(next) === null && before(r) !== null ? defaultRange(to) : next;
+  }
+  return inside(r, to) && !same(defaultRange(from)) ? r : defaultRange(to);
 }
 
 /** התקופה במילים: "פבר׳ 2022 עד ינו׳ 2023". */

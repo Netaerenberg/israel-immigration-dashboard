@@ -33,8 +33,10 @@ function decode(file: OlimFile, towns: Town[], countries: Country[], meta: Meta)
       ageBand: Math.min(Math.floor(age / meta.ageBand) * meta.ageBand, meta.ageTop),
       peri: p ? p[0] : null,
       periValue: p ? p[1] : null,
+      periIndex: c.periYear[i],
       socio: s ? s[0] : null,
       socioValue: s ? s[1] : null,
+      socioIndex: c.socioYear[i],
     };
   }
   return out;
@@ -92,8 +94,6 @@ export const usePopulationShares = (file: "peri_population.json" | "socio_popula
 export function applyFilters(rows: Oleh[], f: FilterState): Oleh[] {
   return rows.filter(
     (r) =>
-      r.year >= f.years[0] &&
-      r.year <= f.years[1] &&
       f.genders.includes(r.gender) &&
       r.ageBand >= f.ages[0] &&
       r.ageBand <= f.ages[1],
@@ -109,6 +109,24 @@ export function countBy<K>(rows: Oleh[], key: (r: Oleh) => K): Map<K, number> {
   }
   return out;
 }
+
+/**
+ * התפלגות האוכלוסייה בין האשכולות, להשוואה לעולים שבשורות.
+ * כל עולה משויך למדד של שנת עלייתו. כשהשורות שייכות לכמה מדדים, זה ממוצע של המדדים משוקלל לפי מספר
+ * העולים בכל אחד, כלומר ההתפלגות הצפויה אילו העולים היו מתפזרים בכל תקופה כמו האוכלוסייה.
+ */
+export function populationBaseline(rows: Oleh[], indexOf: (r: Oleh) => number, population: PopulationShares): number[] {
+  const out = new Array<number>(10).fill(0);
+  for (const [index, n] of countBy(rows, indexOf)) {
+    const weight = n / rows.length;
+    population[String(index)].forEach((share, k) => { out[k] += share * weight; });
+  }
+  return out;
+}
+
+/** שנות המדד שמיוצגות בשורות, בסדר עולה. */
+export const indexYears = (rows: Oleh[], indexOf: (r: Oleh) => number) =>
+  [...new Set(rows.map(indexOf))].sort((a, b) => a - b);
 
 /** מספר העולים בשורות. */
 export const total = (rows: Oleh[]) => rows.length;

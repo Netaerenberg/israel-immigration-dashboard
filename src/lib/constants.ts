@@ -6,6 +6,9 @@ export const SITE = {
   topic: "העלייה לישראל 2015-2025",
 } as const;
 
+/** שנות העלייה שבנתונים. */
+export const YEARS = Array.from({ length: 11 }, (_, i) => 2015 + i);
+
 /** אירועים עולמיים מרכזיים (שנה, חודש) לסימון בגרפים לאורך זמן. */
 export const EVENTS: { label: string; year: number; month: number }[] = [
   { label: "מגפת הקורונה", year: 2020, month: 3 },

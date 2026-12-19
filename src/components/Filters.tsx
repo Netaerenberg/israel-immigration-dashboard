@@ -1,4 +1,4 @@
-// המסננים של עמוד שאלה: המסננים של העמוד (extra), ואחריהם שנים, מין וגיל.
+// פאנל הסינון, זהה בכל עמודי השאלות: שנת עלייה, מין וגיל.
 // במסך רחב: פאנל בצד שנשאר במקומו בזמן הגלילה. במסך צר: כפתור צף בתחתית המסך שפותח מגירה.
 // כך אפשר לשנות מסנן מכל מקום בעמוד ולראות מיד את ההשפעה על התרשים.
 import { useId, useState, type ReactNode } from "react";
@@ -11,11 +11,12 @@ import RestartAltRounded from "@mui/icons-material/RestartAltRounded";
 import TuneRounded from "@mui/icons-material/TuneRounded";
 import { formatNumber } from "../lib/format";
 import type { FilterState, Meta } from "../lib/types";
+import YearFilter from "./YearFilter";
 
 const PANEL_WIDTH = { md: 248, lg: 272 };
 const PANEL_TOP = 16; // המרחק מראש החלון, זהה לזה של פס הניווט
 
-/** כותרת ותוכן של מסנן אחד. עמודים משתמשים בו גם למסננים שלהם. */
+/** כותרת ותוכן של מסנן אחד. */
 export function FilterSection({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
@@ -81,13 +82,14 @@ interface FiltersProps {
   onChange: (f: FilterState) => void;
   onReset: () => void;
   isDefault: boolean;
+  /** השנים שנבחרו. רשימה ריקה = כל השנים. */
+  years: number[];
+  onYears: (years: number[]) => void;
   /** מספר העולים שמוצגים אחרי כל המסננים. */
   count: number;
-  hideYears?: boolean;
-  extra?: ReactNode;
 }
 
-export default function Filters({ meta, genders, value, onChange, onReset, isDefault, count, hideYears = false, extra }: FiltersProps) {
+export default function Filters({ meta, genders, value, onChange, onReset, isDefault, years, onYears, count }: FiltersProps) {
   const isWide = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"));
   const [open, setOpen] = useState(false);
   const firstAge = meta.ageBands[0];
@@ -96,13 +98,7 @@ export default function Filters({ meta, genders, value, onChange, onReset, isDef
 
   const controls = (
     <Stack spacing={3}>
-      {extra}
-      {!hideYears && (
-        <RangeFilter
-          name="שנות עלייה" min={meta.years[0]} max={meta.years[1]} step={1} value={value.years}
-          format={([a, b]) => `${a}-${b}`} formatThumb={String} onCommit={(years) => set({ years })}
-        />
-      )}
+      <YearFilter value={years} onChange={onYears} />
       <FilterSection title="מין">
         <ToggleButtonGroup
           fullWidth size="small" color="primary" aria-label="מין" value={value.genders}
@@ -120,7 +116,7 @@ export default function Filters({ meta, genders, value, onChange, onReset, isDef
       {!isDefault && (
         <Button
           size="small" startIcon={<RestartAltRounded />} onClick={onReset} sx={{ alignSelf: "flex-start" }}
-          aria-label={hideYears ? "איפוס מין וגיל" : "איפוס שנים, מין וגיל"}
+          aria-label="איפוס שנים, מין וגיל"
         >
           איפוס
         </Button>
