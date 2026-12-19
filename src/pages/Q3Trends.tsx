@@ -20,23 +20,21 @@ import CardGrid from "../components/CardGrid";
 import Chart from "../components/Chart";
 import LegendSwatch from "../components/LegendSwatch";
 import PageGuide from "../components/PageGuide";
-import PeriodFilters from "../components/PeriodFilters";
 import QuestionPage from "../components/QuestionPage";
 import Section from "../components/Section";
 import StatCard from "../components/StatCard";
 import StatusMessage from "../components/StatusMessage";
 import { useIsPhone } from "../hooks/useIsPhone";
-import { usePeriodFilter } from "../hooks/usePeriodFilter";
 import { LABELS } from "../lib/constants";
-import { formatNumber, formatSigned, isolateLtr } from "../lib/format";
+import { formatNumber, formatSigned, formatYears, isolateLtr } from "../lib/format";
 import { OTHER_LABEL } from "../lib/theme";
 import type { Oleh } from "../lib/types";
 import { ALL, TOP, buildDumbbell, type Bell } from "./q3/data";
 import { dumbbellOption, pyramidOption, timelineOption } from "./q3/options";
 import { NEUTRAL, REGIONS, SHADES, buildPalette, regionOf, tint, type Palette, type Region } from "./q3/palette";
 import {
-  EVENT_GROUPS, LATEST_PERIOD, N_MONTHS, PERIODS, before, defaultRange, eventRange, eventsIn, inside, monthIndex, monthLabel, rangeLabel,
-  windowOf, type Range, type Unit,
+  EVENT_GROUPS, N_MONTHS, before, defaultRange, eventRange, eventsIn, hasGap, monthIndex, monthLabel, rangeAfterChange, rangeLabel, windowOf,
+  type Range, type Unit,
 } from "./q3/periods";
 
 const QUESTION =
@@ -51,16 +49,17 @@ const inRange = (r: Oleh, [first, last]: Range) => {
 };
 
 export default function Q3Trends() {
-  // פאנל הסינון זהה לשאלות 1 ו-2: תקופה לפי מדד הלמ"ס ושנת עלייה, ואחריהם מין וגיל.
-  // בעמוד הזה התקופה (או השנה) היא חלון הזמן של ציר הזמן ושל האירועים.
-  const { period, year, choosePeriod, setYear, label } = usePeriodFilter(LATEST_PERIOD);
-  const win = useMemo(() => windowOf(period, year), [period, year]);
-  const [range, setRange] = useState<Range>(() => defaultRange(windowOf(LATEST_PERIOD, null)));
+  // פאנל הסינון זהה לשאר העמודים. כאן השנים שנבחרו קובעות את חלון הזמן של ציר הזמן ושל האירועים.
+  const [years, setYears] = useState<number[]>([]); // ריק = כל השנים
+  const win = useMemo(() => windowOf(years), [years]);
+  const [range, setRange] = useState<Range>(() => defaultRange(windowOf([])));
   const [unit, setUnit] = useState<Unit>("country");
   const [selected, setSelected] = useState<string>(ALL);
 
-  // כשהחלון משתנה והתקופה שנבחרה כבר לא בתוכו, בוחרים תקופה חדשה בתוך החלון
-  const onWindow = (w: Range) => setRange((r) => (inside(r, w) ? r : defaultRange(w)));
+  const chooseYears = (next: number[]) => {
+    setYears(next);
+    setRange(rangeAfterChange(range, win, windowOf(next)));
+  };
 
   // השורות שהעמוד צריך: החלון עצמו, וגם התקופה שלפני התקופה שנבחרה (גם אם היא מתחילה לפני החלון)
   const ref = useMemo(() => before(range), [range]);
@@ -69,23 +68,15 @@ export default function Q3Trends() {
     return (i >= win[0] && i <= win[1]) || (ref !== null && i >= ref[0] && i <= ref[1]);
   }, [win, ref]);
 
-  const periodFilters = (
-    <PeriodFilters
-      periods={PERIODS} period={period} year={year}
-      onPeriod={(p) => { choosePeriod(p); onWindow(windowOf(p, null)); }}
-      onYear={(y) => { setYear(y); onWindow(windowOf(period, y)); }}
-    />
-  );
-
   const guide = (
     <PageGuide
       steps={[
-        <><strong>בוחרים תקופה</strong> בפאנל הסינון, ואפשר גם שנה אחת מתוכה. אפשר לסנן גם לפי מין וגיל.</>,
+        <><strong>בוחרים שנים</strong> בפאנל הסינון: שנה אחת, כמה שנים או הכול. אפשר לסנן גם לפי מין וגיל.</>,
         <><strong>בוחרים אירוע</strong> מעל ציר הזמן, או גוררים על הציר, ומשווים מה השתנה בחלקה של כל {UNIT_NAME[unit]} לעומת התקופה שלפני.</>,
         <><strong>לוחצים</strong> על {UNIT_NAME[unit]} כדי לראות אותה לאורך זמן ואת הגיל והמין של העולים ממנה.</>,
       ]}
       notes={[
-        { title: "מה מוצג", text: <>ציר הזמן מציג את התקופה <strong>{label}</strong>. התקופה שלפני האירוע יכולה להתחיל לפני כן, כדי שתמיד תהיה השוואה באותו אורך.</> },
+        { title: "מה מוצג", text: <>ציר הזמן מציג את השנים <strong>{formatYears(years)}</strong>{hasGap(years) && ", וגם את השנים שביניהן, כי הציר רציף"}. התקופה שלפני האירוע יכולה להתחיל לפני כן, כדי שתמיד תהיה השוואה באותו אורך.</> },
         {
           title: "צבעים",
           text: "ארצות מאותו אזור מקבלות גוונים של אותו צבע: הכהה ביותר לארץ הגדולה באזור. בכל התרשימים, צבע מלא הוא התקופה שנבחרה וצבע בהיר הוא התקופה שלפניה.",
@@ -123,12 +114,12 @@ export default function Q3Trends() {
   return (
     <QuestionPage
       title="שינויים לאורך זמן: היקף העלייה והרכב העולים" question={QUESTION}
-      hideYears filterRow={keepRow} guide={guide} extraFilters={periodFilters}
+      years={years} onYears={chooseYears} filterRow={keepRow} guide={guide}
     >
       {(rows) => (
         <>
           {controls}
-          <Q3Charts rows={rows} range={range} onRange={setRange} win={win} unit={unit} selected={selected} onSelect={setSelected} />
+          <Q3Charts rows={rows} range={range} onRange={setRange} win={win} gap={hasGap(years)} unit={unit} selected={selected} onSelect={setSelected} />
         </>
       )}
     </QuestionPage>
@@ -140,12 +131,13 @@ interface Q3ChartsProps {
   range: Range;
   onRange: (r: Range) => void;
   win: Range; // חלון הזמן לפי הסינון
+  gap: boolean; // דילגו על שנים באמצע הבחירה
   unit: Unit;
   selected: string;
   onSelect: (s: string) => void;
 }
 
-function Q3Charts({ rows, range, onRange, win, unit, selected, onSelect }: Q3ChartsProps) {
+function Q3Charts({ rows, range, onRange, win, gap, unit, selected, onSelect }: Q3ChartsProps) {
   const isPhone = useIsPhone();
   const key = useCallback((r: Oleh) => (unit === "country" ? r.country : r.subcont), [unit]);
   const ref = useMemo(() => before(range), [range]);
@@ -229,7 +221,8 @@ function Q3Charts({ rows, range, onRange, win, unit, selected, onSelect }: Q3Cha
               : `בצבע: ${selName}, על קו הבסיס כדי שיהיה קל להשוות את הגובה. באפור: שאר העולים. `) +
             `הרקע הכהה הוא התקופה שנבחרה (${nowLabel}), והרקע הבהיר הוא התקופה שלפניה באותו אורך` +
             (ref ? ` (${prevLabel})` : ", שאין לה נתונים כי התקופה מתחילה ב-2015") +
-            (ref && ref[0] < win[0] ? ". התקופה שלפני מתחילה לפני התקופה שבסינון, ולכן הציר מתחיל מוקדם יותר" : "") +
+            (ref && ref[0] < win[0] ? ". התקופה שלפני מתחילה לפני השנים שבסינון, ולכן הציר מתחיל מוקדם יותר" : "") +
+            (gap ? ". הציר רציף, ולכן מוצגות גם השנים שביניהן" : "") +
             ". גררו על התרשים כדי לבחור תקופה אחרת. הקווים המקווקווים מסמנים אירועים."
           }
         />

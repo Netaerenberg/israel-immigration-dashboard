@@ -7,7 +7,8 @@
 // 2. בכל אשכול שתי עמודות מאותו בסיס: עמודה רחבה ובהירה (צל) = שיעור כלל האוכלוסייה באשכול,
 //    ועמודה צרה כחולה = שיעור עולי הארץ שנקלטו באשכול. אורך על בסיס משותף (הערוץ המדויק).
 // 3. גרף ייחוס של כלל האוכלוסייה מעל הרשת, עם המספרים, כדי שאת ערכי הצל קוראים פעם אחת.
-// 4. בורר תקופה לפי מדד הלמ"ס (כמו בשאלה 2): כל תקופה מושווית למדד אחד, ולכן הצל זהה בכל הגרפים.
+// 4. בחירת שנים (כמו בכל העמודים). כל עולה משויך למדד של שנת עלייתו. כשהשנים שייכות לכמה מדדים, הצל הוא
+//    ממוצע של המדדים משוקלל לפי שנות העלייה מהארץ, ולכן הוא יכול להיות שונה מעט בין הארצות.
 // 5. לחיצה על עמודה: האשכול מודגש בכל הגרפים (brushing), ומתחת מוצגים יישובי הקליטה של הארץ
 //    באותו אשכול (linking). לחיצה נוספת מבטלת.
 import { useMemo, useState } from "react";
@@ -16,19 +17,15 @@ import Chart from "../components/Chart";
 import LegendSwatch from "../components/LegendSwatch";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
-import PeriodFilters from "../components/PeriodFilters";
 import QuestionPage from "../components/QuestionPage";
 import Section from "../components/Section";
 import StatusMessage from "../components/StatusMessage";
 import { useIsPhone } from "../hooks/useIsPhone";
-import { usePeriodFilter } from "../hooks/usePeriodFilter";
-import { usePopulationShares } from "../lib/data";
-import { formatNumber } from "../lib/format";
+import { indexYears, populationBaseline, usePopulationShares } from "../lib/data";
+import { formatNumber, formatYears } from "../lib/format";
 import { HIGHLIGHT } from "../lib/theme";
-import type { Oleh } from "../lib/types";
-import {
-  LATEST_PERIOD, PERIODS, TOP_COUNTRIES, TOP_TOWNS, bestPick, buildProfiles, exampleTowns, townCounts, type Selection,
-} from "./q1/data";
+import type { Oleh, PopulationShares } from "../lib/types";
+import { TOP_COUNTRIES, TOP_TOWNS, bestPick, buildProfiles, exampleTowns, townCounts, type Selection } from "./q1/data";
 import { OLIM, POP, gridHeight, gridOption, referenceOption, townsOption } from "./q1/options";
 
 const QUESTION =
@@ -36,30 +33,20 @@ const QUESTION =
 
 export default function Q1Socio() {
   const population = usePopulationShares("socio_population.json");
-  const { period, year, choosePeriod, setYear, inPeriod, label } = usePeriodFilter(LATEST_PERIOD);
+  const [years, setYears] = useState<number[]>([]); // ריק = כל השנים
   const [selected, setSelected] = useState<Selection | null>(null);
-
-  const periodFilters = (
-    <PeriodFilters
-      periods={PERIODS} period={period} year={year} onYear={setYear}
-      onPeriod={(p) => {
-        choosePeriod(p);
-        setSelected(null); // האשכולות של כל מדד שונים, ולכן מבטלים את הבחירה
-      }}
-    />
-  );
 
   const guide = (
     <PageGuide
       steps={[
-        <><strong>בוחרים תקופה</strong> בפאנל הסינון, ואפשר גם שנה אחת מתוכה. אפשר לסנן גם לפי מין וגיל.</>,
+        <><strong>בוחרים שנים</strong> בפאנל הסינון: שנה אחת, כמה שנים או הכול. אפשר לסנן גם לפי מין וגיל.</>,
         <><strong>משווים</strong> בכל ארץ את העמודה הכחולה (העולים) לצל האפור (כלל האוכלוסייה).</>,
         <><strong>לוחצים</strong> על עמודה כחולה כדי לראות באילו יישובים נקלטו העולים.</>,
       ]}
       notes={[
-        { title: "מה מוצג", text: <>העולים בתקופה <strong>{label}</strong>, לפי הרמה החברתית-כלכלית של היישוב שבו נקלטו, בהשוואה לכלל תושבי ישראל.</> },
+        { title: "מה מוצג", text: <>העולים בשנים <strong>{formatYears(years)}</strong>, לפי הרמה החברתית-כלכלית של היישוב שבו נקלטו, בהשוואה לכלל תושבי ישראל. כל שנה מושווית למדד הלמ״ס המתאים לה (2015, 2017, 2019 או 2021), ובבחירה של כמה שנים מוצג ממוצע משוקלל.</> },
         { title: "מהו אשכול", text: <>הלמ״ס מחלקת את היישובים ל-10 אשכולות לפי השכלה, תעסוקה, הכנסה ורמת חיים. <strong>1 = נמוך, 10 = גבוה.</strong> האשכול מתאר את היישוב, לא את העולה.</> },
-        { title: "שימו לב", text: "אשכול נמוך אינו בהכרח פריפריה. ירושלים ובית שמש, למשל, נמצאות באשכול 2." },
+        { title: "שימו לב", text: "אשכול נמוך אינו בהכרח פריפריה. ירושלים ובית שמש, למשל, נמצאות באשכולות 2-3." },
       ]}
     />
   );
@@ -67,17 +54,12 @@ export default function Q1Socio() {
   return (
     <QuestionPage
       title="רמה חברתית-כלכלית של יישובי הקליטה" question={QUESTION}
-      hideYears filterRow={inPeriod} guide={guide} extraFilters={periodFilters}
+      years={years} onYears={setYears} guide={guide}
     >
       {(rows) => {
         if (population.error) return <StatusMessage severity="error">{population.error}</StatusMessage>;
         if (!population.data) return <ContentSkeleton />;
-        return (
-          <Q1Charts
-            rows={rows} shares={population.data[String(period.index)]}
-            selected={selected} onSelect={setSelected}
-          />
-        );
+        return <Q1Charts rows={rows} population={population.data} selected={selected} onSelect={setSelected} />;
       }}
     </QuestionPage>
   );
@@ -85,29 +67,32 @@ export default function Q1Socio() {
 
 interface Q1ChartsProps {
   rows: Oleh[];
-  shares: number[];
+  population: PopulationShares;
   selected: Selection | null;
   onSelect: (s: Selection | null) => void;
 }
 
-function Q1Charts({ rows, shares, selected, onSelect }: Q1ChartsProps) {
+function Q1Charts({ rows, population, selected, onSelect }: Q1ChartsProps) {
   const columns = useIsPhone() ? 1 : 2;
   const known = useMemo(() => rows.filter((r) => r.socio !== null), [rows]);
   const missing = rows.length - known.length;
-  const profiles = useMemo(() => buildProfiles(known), [known]);
+  const profiles = useMemo(() => buildProfiles(known, population), [known, population]);
+  // גרף הייחוס: כלל האוכלוסייה לפי כל העולים בסינון
+  const shares = useMemo(() => populationBaseline(known, (r) => r.socioIndex, population), [known, population]);
+  const indices = useMemo(() => indexYears(known, (r) => r.socioIndex), [known]);
 
   const userSel = selected && profiles.some((p) => p.country === selected.country) ? selected : null;
   // ברירת מחדל: הפער הבולט ביותר (כדי שסעיף היישובים יציג תשובה גם בלי לחיצה). בחירה של המשתמשת גוברת עליה.
-  const defaultSel = useMemo(() => bestPick(profiles, shares), [profiles, shares]);
+  const defaultSel = useMemo(() => bestPick(profiles), [profiles]);
   const sel = userSel ?? defaultSel;
   const yMax = useMemo(
-    () => Math.max(0.4, Math.ceil(Math.max(...profiles.flatMap((p) => p.shares), ...shares) * 10) / 10),
+    () => Math.max(0.4, Math.ceil(Math.max(...profiles.flatMap((p) => [...p.shares, ...p.pop]), ...shares) * 10) / 10),
     [profiles, shares],
   );
   const refOpt = useMemo(() => referenceOption(shares, exampleTowns(known)), [shares, known]);
   const gridOpt = useMemo(
-    () => gridOption(profiles, shares, yMax, sel, userSel !== null, columns),
-    [profiles, shares, yMax, sel, userSel, columns],
+    () => gridOption(profiles, yMax, sel, userSel !== null, columns),
+    [profiles, yMax, sel, userSel, columns],
   );
   const towns = useMemo(() => (sel ? townCounts(known, sel) : []), [known, sel]);
   const townsOpt = useMemo(() => (sel ? townsOption(towns.slice(0, TOP_TOWNS), sel.country) : null), [towns, sel]);
@@ -125,14 +110,22 @@ function Q1Charts({ rows, shares, selected, onSelect }: Q1ChartsProps) {
     <>
       <Section
         title="איך מתחלקים כלל תושבי ישראל בין האשכולות?"
-        sub="זהו בסיס ההשוואה לכל העמוד. מתחת לכל אשכול: היישוב באותו אשכול שקלט הכי הרבה עולים בתקופה. באשכול 10 יש רק יישובים קטנים מאוד (כמו סביון וכפר שמריהו), ולכן העמודות שלו נמוכות מאוד בכל הגרפים."
+        sub="זהו בסיס ההשוואה לכל העמוד. מתחת לכל אשכול: היישוב באותו אשכול שקלט הכי הרבה עולים בשנים שנבחרו. באשכול 10 יש רק יישובים קטנים מאוד (כמו סביון וכפר שמריהו), ולכן העמודות שלו נמוכות מאוד בכל הגרפים."
       >
-        <Chart option={refOpt} height={210} minWidth={600} caption="שיעור תושבי ישראל שגרים ביישובי כל אשכול (לפי הלמ״ס)." />
+        <Chart
+          option={refOpt} height={210} minWidth={600}
+          caption={
+            `שיעור תושבי ישראל שגרים ביישובי כל אשכול, ` +
+            (indices.length > 1
+              ? `ממוצע של מדדי הלמ״ס ${indices.join(", ")} לפי מספר העולים בשנים של כל מדד. בגרפי הארצות הממוצע הוא לפי עולי הארץ, ולכן הצל יכול להיות שונה מעט.`
+              : `לפי מדד הלמ״ס ${indices[0]}.`)
+          }
+        />
       </Section>
 
       <Section
         title="באילו אשכולות נקלטו העולים מכל ארץ?"
-        sub={`${TOP_COUNTRIES} הארצות שמהן הגיעו הכי הרבה עולים בתקופה, מהגדולה לקטנה.`}
+        sub={`${TOP_COUNTRIES} הארצות שמהן הגיעו הכי הרבה עולים בשנים שנבחרו, מהגדולה לקטנה.`}
       >
         <Stack spacing={1.5}>
           <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 2.5, rowGap: 1 }}>
@@ -144,7 +137,7 @@ function Q1Charts({ rows, shares, selected, onSelect }: Q1ChartsProps) {
             option={gridOpt}
             height={gridHeight(profiles.length, columns)}
             onEvents={{ click: onBarClick }}
-            caption={missing ? `${formatNumber(missing)} עולים ביישובים שלא הותאמו למדד אינם נכללים.` : "כל העולים בתקופה הותאמו למדד."}
+            caption={missing ? `${formatNumber(missing)} עולים ביישובים שלא הותאמו למדד אינם נכללים.` : "כל העולים בשנים שנבחרו הותאמו למדד."}
           />
         </Stack>
       </Section>

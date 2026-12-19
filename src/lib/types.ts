@@ -45,8 +45,10 @@ export interface Oleh {
   ageBand: number; // תחילת קבוצת הגיל: 0, 5, ..., 80 (80 = 80 ומעלה)
   peri: number | null; // אשכול פריפריאליות 1-10; null = יישוב שלא הותאם למדד
   periValue: number | null; // הערך הרציף של מדד הפריפריאליות
+  periIndex: number; // שנת מדד הפריפריאליות שלפיה נקבע האשכול (לפי שנת העלייה)
   socio: number | null; // אשכול חברתי-כלכלי 1-10
   socioValue: number | null; // הערך הרציף של המדד החברתי-כלכלי
+  socioIndex: number; // שנת המדד החברתי-כלכלי שלפיה נקבע האשכול
 }
 
 /** public/data/meta.json */
@@ -66,9 +68,8 @@ export interface Meta {
 /** public/data/peri_population.json ו-socio_population.json: שנת מדד -> שיעור האוכלוסייה באשכולות 1-10. */
 export type PopulationShares = Record<string, number[]>;
 
-/** הערכים של המסננים המשותפים. */
+/** מין וגיל. השנים נשמרות בעמוד עצמו (ראו QuestionPage). */
 export interface FilterState {
-  years: [number, number];
   genders: string[];
   ages: [number, number]; // תחילת קבוצת הגיל הראשונה והאחרונה
 }

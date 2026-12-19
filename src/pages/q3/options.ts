@@ -113,7 +113,7 @@ export function dumbbellOption(bells: Bell[], selected: string, nowLabel: string
     ...baseOption(),
     legend: { bottom: 0, right: 10, data: ["התקופה שנבחרה", "התקופה שלפני"], textStyle: { color: TEXT } },
     tooltip: { ...baseOption().tooltip, trigger: "item", formatter: tooltip },
-    grid: { left: 20, right: 30, top: 16, bottom: 80, containLabel: true },
+    grid: { left: 20, right: 55, top: 16, bottom: 80, containLabel: true },
     xAxis: { ...xAxisBase("אחוז מכלל העולים בתקופה"), type: "value", min: 0,
       axisLabel: { color: TEXT, formatter: "{value}%" }, splitLine: { show: true, lineStyle: { color: GRID } } },
     yAxis: { ...yAxisBase(""), type: "category", data: names, inverse: true, splitLine: { show: false },

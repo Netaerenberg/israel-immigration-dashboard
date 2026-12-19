@@ -14,17 +14,16 @@ interface QuestionPageProps {
   title: string;
   question: string;
   children: (rows: Oleh[]) => ReactNode;
-  /** להסתיר את מסנן השנים, כשהעמוד מציג בורר שנים משלו. */
-  hideYears?: boolean;
-  /** תנאי נוסף של העמוד (למשל התקופה שנבחרה). חייב להיות קבוע בין ציורים (useCallback). */
+  /** השנים שנבחרו בפאנל הסינון. רשימה ריקה = כל השנים. המצב אצל העמוד, כדי שיוכל להשתמש בו בכותרות ובהסברים. */
+  years: number[];
+  onYears: (years: number[]) => void;
+  /** תנאי שמחליף את הסינון הרגיל לפי שנים, לעמוד שצריך גם שורות מחוץ להן. חייב להיות קבוע בין ציורים (useCallback). */
   filterRow?: (row: Oleh) => boolean;
   /** הסבר מקופל מתחת לכותרת: <PageGuide />. */
   guide?: ReactNode;
-  /** מסננים של העמוד עצמו, בראש פאנל הסינון (השתמשו ב-FilterSection מ-Filters.tsx). */
-  extraFilters?: ReactNode;
 }
 
-export default function QuestionPage({ title, question, children, hideYears = false, filterRow, guide, extraFilters }: QuestionPageProps) {
+export default function QuestionPage({ title, question, children, years, onYears, filterRow, guide }: QuestionPageProps) {
   const olim = useOlim();
   const meta = useMeta();
   const genders = useMemo(() => [...new Set(olim.data?.map((r) => r.gender))].sort(), [olim.data]);
@@ -32,8 +31,9 @@ export default function QuestionPage({ title, question, children, hideYears = fa
   const rows = useMemo(() => {
     if (!olim.data || !filters) return [];
     const matching = applyFilters(olim.data, filters);
-    return filterRow ? matching.filter(filterRow) : matching;
-  }, [olim.data, filters, filterRow]);
+    if (filterRow) return matching.filter(filterRow);
+    return years.length > 0 ? matching.filter((r) => years.includes(r.year)) : matching;
+  }, [olim.data, filters, filterRow, years]);
 
   const error = olim.error ?? meta.error;
   const ready = olim.data && meta.data && filters;
@@ -43,8 +43,12 @@ export default function QuestionPage({ title, question, children, hideYears = fa
     <Box sx={{ display: "flex", flexDirection: "row-reverse", alignItems: "flex-start", gap: { md: 3, lg: 5 } }}>
       {ready && (
         <Filters
-          meta={meta.data!} genders={genders} value={filters} onChange={setFilters} onReset={reset} isDefault={isDefault}
-          count={rows.length} hideYears={hideYears} extra={extraFilters}
+          meta={meta.data!} genders={genders} value={filters} onChange={setFilters}
+          years={years} onYears={onYears} isDefault={isDefault && years.length === 0} count={rows.length}
+          onReset={() => {
+            reset();
+            onYears([]);
+          }}
         />
       )}
       {!ready && !error && <FilterPanelSkeleton />}

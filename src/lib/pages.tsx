@@ -24,7 +24,7 @@ export const PAGES: Page[] = [
     question: { num: 1, text: "לאילו אשכולות חברתיים-כלכליים שייכים יישובי הקליטה של עולים מארצות מוצא שונות, ביחס להתפלגות כלל האוכלוסייה?" },
   },
   {
-    path: "/q2", label: "מרכז ופריפריה", Icon: ExploreRounded, Component: lazy(() => import("../pages/Q2Periphery")),
+    path: "/q2", label: "מרכז ופריפריה גאוגרפית", Icon: ExploreRounded, Component: lazy(() => import("../pages/Q2Periphery")),
     question: { num: 2, text: "לאילו אשכולות פריפריאליות שייכים יישובי הקליטה של עולים מארצות מוצא שונות, ביחס להתפלגות כלל האוכלוסייה?" },
   },
   {

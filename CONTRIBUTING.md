@@ -33,12 +33,12 @@ git push origin q1-socioeconomic
 
 | קובץ | מה יש בו |
 | --- | --- |
-| `src/components/QuestionPage.tsx` | מסגרת לעמוד: כותרת, שאלה, מסננים, טעינה, ומחזירה לעמוד את השורות המסוננות. `filterRow`: תנאי נוסף של העמוד (למשל תקופה) |
-| `src/components/Filters.tsx` | פאנל הסינון (MUI), קבוע בצד העמוד. עמוד מוסיף מסננים משלו דרך `extraFilters` של `QuestionPage`, עטופים ב-`FilterSection`, ויכול להסתיר את מסנן השנים (`hideYears`) |
+| `src/components/QuestionPage.tsx` | מסגרת לעמוד: כותרת, שאלה, מסננים, טעינה, ומחזירה לעמוד את השורות המסוננות. העמוד מחזיק את השנים שנבחרו (`years`, `onYears`; רשימה ריקה = כל השנים). `filterRow`: תנאי שמחליף את הסינון לפי שנים (ראו שאלה 3) |
+| `src/components/Filters.tsx` | פאנל הסינון (MUI), קבוע בצד העמוד וזהה בכל העמודים: שנת עלייה (`YearFilter.tsx`, אפשר לסמן כמה שנים), מין וגיל |
 | `src/components/Chart.tsx` | מציג תרשים ECharts בעיצוב המשותף. מקבל `option` ו-`caption` (חובה), `title`, `onEvents`, `brushX` (בחירה בגרירה) ו-`minWidth` (גלילה לצדדים בטלפון) |
 | `src/components/Section.tsx` | סעיף בעמוד: כותרת, משפט הסבר ותרשים |
 | `src/components/StatCard.tsx`, `CardGrid.tsx` | מספר מרכזי, ורשת שמסדרת כמה מספרים לפי רוחב המסך |
-| `src/components/PageGuide.tsx`, `LegendSwatch.tsx`, `PeriodFilters.tsx` | הסבר מקופל "איך קוראים את העמוד", פריט מקרא, ומסנני תקופה ושנה לפי מדד הלמ"ס (המצב ב-`src/hooks/usePeriodFilter.ts`) |
+| `src/components/PageGuide.tsx`, `LegendSwatch.tsx` | הסבר מקופל "איך קוראים את העמוד", ופריט מקרא |
 | `src/components/StatusMessage.tsx`, `PageSkeleton.tsx` | הודעות (שגיאה, אין נתונים) ושלד בזמן טעינה |
 | `src/lib/data.ts` | `useOlim()` (מערך של כל העולים), `useTowns()`, `useCountries()`, `useMeta()`, `usePopulationShares(file)`, `applyFilters`, `countBy`, `total` |
 | `src/lib/theme.ts` | פלטות (`CATEGORICAL`, `SEQUENTIAL`, `DIVERGING`), `baseOption`, `xAxisBase`, `yAxisBase`, `colorMapFor`, `topNWithOther`, `eventMarkLine` |
