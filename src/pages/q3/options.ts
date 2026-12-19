@@ -15,11 +15,13 @@ const BEFORE_FILL = "rgba(31,41,51,0.04)"; // רקע התקופה שלפני: ב
 // ---------- ציר הזמן ----------
 
 export function timelineOption(all: number[], sel: number[], byRegion: Map<Region, number[]>, selected: string, selColor: string, unit: Unit,
-  range: Range, ref: Range | null, showEventNames: boolean): EChartsOption {
+  range: Range, ref: Range | null, showEventNames: boolean, view: Range): EChartsOption {
   const rest = all.map((n, i) => n - sel[i]);
   // על ציר קטגוריות ECharts מקבל כאן את אינדקס החודש. תוויות האירועים מדורגות בגובה כדי שלא יעלו זו על זו.
   // שמות קצרים, ממוינים לפי תאריך ומדורגים בשלוש רמות גובה
-  const eventLines = [...Q3_EVENTS].sort((a, b) => monthIndex(a.year, a.month) - monthIndex(b.year, b.month)).map((e, i) => ({
+  // רק האירועים שבתוך החלון המוצג
+  const eventLines = [...Q3_EVENTS].filter((e) => monthIndex(e.year, e.month) >= view[0] && monthIndex(e.year, e.month) <= view[1])
+    .sort((a, b) => monthIndex(a.year, a.month) - monthIndex(b.year, b.month)).map((e, i) => ({
     name: embedRtl(e.short), xAxis: monthIndex(e.year, e.month), label: { distance: 4 + (i % 3) * 15 },
   }));
   // רקע התקופות: עמודה ברוחב מלא על ציר Y נסתר (0-1), מאחורי עמודות הנתונים
@@ -71,8 +73,11 @@ export function timelineOption(all: number[], sel: number[], byRegion: Map<Regio
       brushStyle: { color: "rgba(31,41,51,0.12)", borderColor: TEXT }, outOfBrush: { colorAlpha: 1 } },
     toolbox: { show: false },
     xAxis: {
-      ...xAxisBase("חודש העלייה"), type: "category", data: axisLabels,
-      axisLabel: { color: TEXT, hideOverlap: true, interval: (i: number) => i % 12 === 0, formatter: (v: string) => v.slice(0, 4) },
+      ...xAxisBase("חודש העלייה"), type: "category", data: axisLabels, min: view[0], max: view[1],
+      // חלון של שנה אחת או שתיים: תווית לכל חודש. חלון ארוך: תווית לכל שנה.
+      axisLabel: view[1] - view[0] < 30
+        ? { color: TEXT, hideOverlap: true, interval: 0, formatter: (v: string) => monthLabel(monthIndex(+v.slice(0, 4), +v.slice(5, 7))) }
+        : { color: TEXT, hideOverlap: true, interval: (i: number) => i % 12 === 0, formatter: (v: string) => v.slice(0, 4) },
       axisTick: { alignWithLabel: true, interval: (i: number) => i % 12 === 0 },
     },
     yAxis: [{ ...yAxisBase(LABELS.n), type: "value" }, { type: "value", min: 0, max: 1, show: false }],
