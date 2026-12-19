@@ -1,7 +1,7 @@
 // טעינת הנתונים המשותפת לכל העמודים. כל קובץ נטען פעם אחת ונשמר בזיכרון.
 // הנתונים ברמת העולה הבודד: כל איבר במערך שמחזיר useOlim() הוא עולה אחד.
-import { useEffect, useState } from "react";
-import type { Country, FilterState, Meta, Oleh, OlimFile, Town } from "./types";
+import { useCallback, useEffect, useState } from "react";
+import type { Country, FilterState, Meta, Oleh, OlimFile, PopulationShares, Town } from "./types";
 
 const url = (file: string) => `${import.meta.env.BASE_URL}data/${file}`;
 
@@ -53,6 +53,13 @@ const loadOlim = () =>
     ([f, t, k, m]) => decode(f, t, k, m),
   ));
 
+const sharesP = new Map<string, Promise<PopulationShares>>();
+function loadPopulationShares(file: string): Promise<PopulationShares> {
+  let p = sharesP.get(file);
+  if (!p) sharesP.set(file, (p = fetchJson<PopulationShares>(file)));
+  return p;
+}
+
 type Loadable<T> = { data: T | null; error: string | null };
 
 function useLoad<T>(loader: () => Promise<T>): Loadable<T> {
@@ -77,6 +84,9 @@ export const useTowns = () => useLoad(loadTowns);
 export const useCountries = () => useLoad(loadCountries);
 /** מספרים כלליים (סה"כ עולים, טווח שנים וכו'). */
 export const useMeta = () => useLoad(loadMeta);
+/** שיעור כלל האוכלוסייה בכל אשכול, לפי שנת מדד. */
+export const usePopulationShares = (file: "peri_population.json" | "socio_population.json") =>
+  useLoad(useCallback(() => loadPopulationShares(file), [file]));
 
 /** מחזיר רק את העולים שעוברים את המסננים. */
 export function applyFilters(rows: Oleh[], f: FilterState): Oleh[] {

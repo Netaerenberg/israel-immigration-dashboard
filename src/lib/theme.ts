@@ -29,9 +29,11 @@ export const DIVERGING = ["#B25400", "#E08A2E", "#F5C99B", "#F2F2F2", "#B7D0E8",
 export const HIGHLIGHT = "#D55E00"; // הדגשה בגוון בודד על רקע אפור (Popout)
 export const MUTED = "#C9CED3";
 export const TEXT = "#1F2933";
+export const TEXT_MUTED = "#52606D"; // טקסט משני: כותרות משנה ותוויות
 export const GRID = "#E4E7EB";
 export const AXIS = "#9AA5B1";
-export const FONT = "Arial, Heebo, sans-serif";
+// בלי מירכאות סביב שם הגופן, כי המחרוזת נכנסת גם למאפייני ה-SVG של התרשימים
+export const FONT = "Heebo Variable, Heebo, Arial, sans-serif";
 
 /** צבע לכל אשכול 1-10 (בהירות עולה). */
 export const clusterColor = (k: number) => SEQUENTIAL[k - 1];
@@ -74,10 +76,11 @@ export const yAxisBase = (name: string) => ({
 });
 
 /**
- * אפשרויות הבסיס לכל תרשים: כותרת מימין, מקרא למטה, רקע לבן.
+ * אפשרויות הבסיס לכל תרשים: מקרא למטה, רקע לבן. את הכותרת מעבירים ל-<Chart title="...">, שמציג
+ * אותה מעל התרשים (כך היא נשברת לשורות במסך צר). אפשר גם להעביר כאן כותרת שתצויר בתוך התרשים.
  * כל עמוד מוסיף מעל הבסיס את הצירים (xAxisBase, yAxisBase) והסדרות שלו.
  */
-export function baseOption(title: string): EChartsOption {
+export function baseOption(title = ""): EChartsOption {
   return {
     backgroundColor: "#FFFFFF",
     textStyle: { fontFamily: FONT, color: TEXT },
@@ -95,7 +98,7 @@ export function eventMarkLine(events: { label: string; year: number; month: numb
     symbol: "none",
     silent: true,
     lineStyle: { type: "dashed" as const, color: "#7B8794", width: 1 },
-    label: { formatter: "{b}", color: "#52606D", fontSize: 11 },
+    label: { formatter: "{b}", color: TEXT_MUTED, fontSize: 11 },
     data: events.map((e) => ({ name: e.label, xAxis: e.year + (e.month - 1) / 12 })),
   };
 }
