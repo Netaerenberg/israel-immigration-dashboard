@@ -18,20 +18,25 @@ import type { EChartsOption } from "echarts";
 ```
 
 - **תמיד מציגים עם `<Chart option={...} caption="..." />`** ולא עם ECharts ישירות. הרכיב מצייר ב-SVG (הכרחי לטקסט בעברית) ומחייב משפט הסבר.
-- **תמיד מתחילים מ-`baseOption("כותרת")`**, ומוסיפים צירים עם `xAxisBase("שם הציר (יחידה)")` ו-`yAxisBase(...)`. כך כל תרשים מקבל כותרת, כותרות צירים, מקרא למטה ורקע לבן.
+- **תמיד מתחילים מ-`baseOption()`**, ומוסיפים צירים עם `xAxisBase("שם הציר (יחידה)")` ו-`yAxisBase(...)`. כך כל תרשים מקבל כותרות צירים, מקרא למטה ורקע לבן.
+- **כותרת התרשים** מוצגת מעליו: `title` של `<Chart>`, או הכותרת של `<Section>` כשיש בסעיף תרשים אחד. כך היא נשברת לשורות במסך צר.
 
 דוגמה מלאה (עולים לפי שנה, מתוך `Home.tsx`):
 
 ```tsx
 const byYear = [...countBy(rows, (r) => r.year).entries()].sort((a, b) => a[0] - b[0]);
 const option: EChartsOption = {
-  ...baseOption("עולים לפי שנת עלייה"),
+  ...baseOption(),
   tooltip: { trigger: "axis" },
   xAxis: { ...xAxisBase(LABELS.year), type: "category", data: byYear.map(([y]) => String(y)) },
   yAxis: { ...yAxisBase(LABELS.n), type: "value" },
   series: [{ type: "bar", data: byYear.map(([, n]) => n) }],
 };
-return <Chart option={option} caption="מספר העולים שהגיעו בכל שנה." />;
+return (
+  <Section title="עולים לפי שנת עלייה">
+    <Chart option={option} caption="מספר העולים שהגיעו בכל שנה." />
+  </Section>
+);
 ```
 
 ## 1. מתאימים את הערוץ לסוג הנתון (Expressiveness)
@@ -101,7 +106,7 @@ itemStyle: { color: (p: { name: string }) => (p.name === "אוקראינה" ? HI
 ## 7. אינטראקציה וקישור בין תרשימים (נושא 6)
 
 - **קישור בין תרשימים (brushing and linking)** מגדיל את ההיקף לפי הנחיות הפרויקט. ב-ECharts: מאזינים ל-`click` דרך `onEvents` של `<Chart>`, שומרים את הבחירה ב-`useState`, ובונים מחדש את ה-`option` של התרשים השני.
-- פקדים גלויים ועם תוויות (סינון בצד), ומשוב מיידי על כל שינוי.
+- פקדים גלויים ועם תוויות (פאנל סינון קבוע בצד), ומשוב מיידי על כל שינוי.
 - מידע חשוב לא מסתירים ב-tooltip בלבד ("If it's important, make it explicit").
 
 ## 8. עקביות בין העמודים

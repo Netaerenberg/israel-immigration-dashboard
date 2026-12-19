@@ -63,6 +63,9 @@ export interface Meta {
   unknownTown: number;
 }
 
+/** public/data/peri_population.json ו-socio_population.json: שנת מדד -> שיעור האוכלוסייה באשכולות 1-10. */
+export type PopulationShares = Record<string, number[]>;
+
 /** הערכים של המסננים המשותפים. */
 export interface FilterState {
   years: [number, number];
