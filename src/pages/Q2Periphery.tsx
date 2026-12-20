@@ -7,6 +7,8 @@
 // 2. בחירת שנים (כמו בכל העמודים). כל עולה מקבל את אשכול היישוב לפי המדד של שנת עלייתו: מדד 2015 לעולי
 //    2015-2019 ומדד 2020 לעולי 2020-2025. הוא מושווה לאוכלוסייה לפי אותו מדד, וכשנבחרו שנים משני המדדים
 //    האוכלוסייה היא ממוצע שלהם, משוקלל לפי שנות העלייה מהארץ.
+//    השורה העליונה במפה מציגה את האוכלוסייה עצמה באחוזים (אפור), כי אותו יחס באשכול קטן ובאשכול גדול
+//    הוא מספר עולים שונה מאוד. היא מופרדת ברווח כי הסולם שלה שונה.
 // 3. תא מסומן בקווים אלכסוניים (לא יציב) רק כשגם מספר העולים בפועל וגם המספר הצפוי לפי
 //    האוכלוסייה נמוכים מ-30. כשאחד מהם גבוה, היחס או הפער מהצפוי מבוססים דיים.
 // 4. לחיצה על תא מציגה את כל יישובי הקליטה של הארץ לאורך ערך המדד, ויישובי האשכול שנבחר
@@ -18,12 +20,12 @@ import { ContentSkeleton } from "../components/PageSkeleton";
 import QuestionPage from "../components/QuestionPage";
 import Section from "../components/Section";
 import StatusMessage from "../components/StatusMessage";
-import { CLUSTERS } from "../lib/constants";
+import { useIsPhone } from "../hooks/useIsPhone";
 import { indexYears, usePopulationShares } from "../lib/data";
 import { formatNumber, formatYears } from "../lib/format";
 import type { Oleh, PopulationShares } from "../lib/types";
-import { ALL, MIN_N, buildCells, type Selection } from "./q2/data";
-import { heatmapOption, stripOption } from "./q2/options";
+import { ALL, MIN_N, buildCells, type Cell, type Selection } from "./q2/data";
+import { heatmapHeight, heatmapOption, stripOption } from "./q2/options";
 
 const QUESTION =
   "לאילו אשכולות פריפריאליות שייכים יישובי הקליטה של עולים מארצות מוצא שונות, ביחס להתפלגות כלל האוכלוסייה?";
@@ -37,7 +39,7 @@ export default function Q2Periphery() {
     <PageGuide
       steps={[
         <><strong>בוחרים שנים</strong> בפאנל הסינון: שנה אחת, כמה שנים או הכול. אפשר לסנן גם לפי מין וגיל.</>,
-        <><strong>קוראים את הצבע</strong> בכל תא: כחול = יותר עולים מהצפוי לפי כלל האוכלוסייה, כתום = פחות.</>,
+        <><strong>מתחילים בשורה העליונה</strong>, שמראה כמה מתושבי ישראל גרים בכל אשכול, <strong>וקוראים את הצבע</strong> בכל תא: כחול = יותר עולים מהצפוי לפי כלל האוכלוסייה, כתום = פחות.</>,
         <><strong>לוחצים</strong> על תא כדי לראות למטה את יישובי הקליטה של הארץ, ואת יישובי האשכול מודגשים.</>,
       ]}
       notes={[
@@ -79,6 +81,7 @@ interface Q2ChartsProps {
 }
 
 function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2ChartsProps) {
+  const isPhone = useIsPhone();
   const known = useMemo(() => rows.filter((r) => r.peri !== null), [rows]);
   const missing = rows.length - known.length;
 
@@ -91,14 +94,14 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     picked !== null && !known.some((r) => (country === ALL || r.country === country) && r.peri === picked);
   const cluster = emptyPick ? null : picked;
 
-  const heatmap = useMemo(() => heatmapOption(countries, cells, country, cluster), [countries, cells, country, cluster]);
+  const heatmap = useMemo(() => heatmapOption(countries, cells, country, cluster, isPhone), [countries, cells, country, cluster, isPhone]);
   const strip = useMemo(() => stripOption(known, country, cluster), [known, country, cluster]);
 
   const twoIndices = useMemo(() => indexYears(known, (r) => r.periIndex).length > 1, [known]);
 
   const onCellClick = (p: unknown) => {
-    const d = (p as { data?: { value?: [number, number] } }).data?.value;
-    if (d) onSelect({ country: countries[d[1]], cluster: CLUSTERS[d[0]] });
+    const cell = (p as { data?: { cell?: Cell } }).data?.cell; // אין cell בשורת האוכלוסייה, והיא לא ניתנת לבחירה
+    if (cell) onSelect({ country: cell.country, cluster: cell.cluster });
   };
 
   const stripBase = `כל יישובי הקליטה של עולי ${country} לפי ערך מדד הפריפריאליות.`;
@@ -116,9 +119,10 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
       <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`}>
         <Chart
           option={heatmap}
-          height={100 + countries.length * 30}
+          height={heatmapHeight(countries.length)}
           onEvents={{ click: onCellClick }}
           caption={
+            `השורה העליונה: אחוז תושבי ישראל בכל אשכול${twoIndices ? " (ממוצע של מדד 2015 ומדד 2020, לפי שנות העלייה)" : ""}. ` +
             `כחול: הארץ מיוצגת באשכול יותר מחלקו בכלל האוכלוסייה; כתום: פחות. ` +
             `קווים אלכסוניים: גם בפועל וגם לפי הצפוי פחות מ-${MIN_N} עולים, היחס לא יציב. לחצו על תא כדי לראות את היישובים. ` +
             (missing ? `${formatNumber(missing)} עולים ביישובים שלא הותאמו למדד אינם נכללים.` : "")

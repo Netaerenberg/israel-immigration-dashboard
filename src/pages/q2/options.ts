@@ -7,18 +7,28 @@ import type { Oleh } from "../../lib/types";
 import { ALL, isUnstable, type Cell } from "./data";
 
 const SELECT = TEXT; // צבע הבחירה: מסגרת התא הנבחר והיישובים המודגשים
+// שורת הייחוס שמעל הארצות: אחוז תושבי ישראל בכל אשכול, ושורה ריקה שמפרידה בין שני סולמות הצבע
+const POP_ROW = "תושבי ישראל (%)";
+const HEADER_ROWS = [POP_ROW, ""];
 const LOG_MAX = 3; // קצה הסולם: פי 8 יותר או פחות
+
+/** גובה מפת החום: שורות הארצות, שורת האוכלוסייה והרווח שמתחתיה, ומקום לציר ולמקרא. */
+export const heatmapHeight = (nCountries: number) => 100 + (nCountries + HEADER_ROWS.length) * 30;
 
 const times = (r: number) => (r >= 1 ? `פי ${r.toFixed(1)} מהצפוי` : r > 0 ? `פי ${(1 / r).toFixed(1)} פחות מהצפוי` : "אין עולים");
 
-export function heatmapOption(countries: string[], cells: Cell[], selCountry: string, selCluster: number | null): EChartsOption {
-  const point = (c: Cell) => [c.cluster - 1, countries.indexOf(c.country)];
+export function heatmapOption(countries: string[], cells: Cell[], selCountry: string, selCluster: number | null, isPhone: boolean): EChartsOption {
+  const point = (c: Cell) => [c.cluster - 1, countries.indexOf(c.country) + HEADER_ROWS.length];
   const isSel = (c: Cell) => c.country === selCountry && c.cluster === selCluster;
   // התא הנבחר מצויר אחרון, כדי שהתאים השכנים לא יכסו את המסגרת שלו
   const reliable = cells.filter((c) => !isUnstable(c)).sort((a, b) => Number(isSel(a)) - Number(isSel(b)));
   const unstable = cells.filter(isUnstable);
+  // האוכלוסייה לפי כלל העולים בסינון. לארץ מסוימת היא יכולה להיות מעט שונה, לפי שנות העלייה ממנה
+  const popCells = cells.filter((c) => c.country === ALL);
   const tooltip = (p: unknown) => {
-    const c = (p as { data: { cell: Cell } }).data.cell;
+    const { cell: c, popCell } = (p as { data: { cell?: Cell; popCell?: Cell } }).data;
+    if (popCell) return rtlTooltip(`<b>תושבי ישראל</b>, אשכול ${popCell.cluster}<br/>${formatPercent(popCell.pop)} מהאוכלוסייה`);
+    if (!c) return "";
     return rtlTooltip(`<b>${c.country}</b>, אשכול ${c.cluster}<br/>` +
       `${formatNumber(c.n)} עולים (${formatPercent(c.share)} מעולי הארץ)<br/>` +
       `באוכלוסייה: ${formatPercent(c.pop)} (צפויים ${formatNumber(Math.round(c.expected))} עולים)<br/><b>${times(c.ratio)}</b>` +
@@ -32,8 +42,9 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
     tooltip: { ...baseOption().tooltip, formatter: tooltip },
     grid: { left: 20, right: 30, top: 10, bottom: 90, containLabel: true },
     xAxis: { ...xAxisBase(LABELS.peri), type: "category", data: CLUSTERS.map(String), splitArea: { show: false } },
-    yAxis: { ...yAxisBase(""), type: "category", data: countries, inverse: true, splitLine: { show: false },
-      axisLabel: { color: TEXT, fontWeight: (v: string) => (v === ALL ? "bold" : "normal") } as never },
+    yAxis: { ...yAxisBase(""), type: "category", data: [...HEADER_ROWS, ...countries], inverse: true, splitLine: { show: false },
+      axisTick: { show: false }, axisLine: { show: false },
+      axisLabel: { color: TEXT, fontWeight: (v: string) => (v === ALL || v === POP_ROW ? "bold" : "normal") } as never },
     visualMap: [{
       type: "continuous", seriesIndex: 0, min: -LOG_MAX, max: LOG_MAX, dimension: 2,
       inRange: { color: DIVERGING }, orient: "horizontal", left: "center", bottom: 10,
@@ -42,6 +53,10 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
     }, {
       // ECharts דורש visualMap לכל סדרת heatmap (אחרת העמוד קורס בסביבת הפיתוח). לתאים הלא יציבים: לבן קבוע
       type: "continuous", seriesIndex: 1, min: -1, max: 1, dimension: 2, show: false, inRange: { color: ["#FFFFFF", "#FFFFFF"] },
+    }, {
+      // אחוז האוכלוסייה: בהירות של אפור, נפרד מהכחול והכתום ששמורים ליחס
+      type: "continuous", seriesIndex: 2, min: 0, max: Math.max(...popCells.map((c) => c.pop)), dimension: 2, show: false,
+      inRange: { color: ["#FFFFFF", MUTED] },
     }],
     series: [
       {
@@ -61,6 +76,17 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
             decal: { symbol: "rect", color: "#AEB6BF", dashArrayX: [1, 0], dashArrayY: [1.5, 4], rotation: -Math.PI / 4 } },
         })),
         emphasis: { itemStyle: { borderColor: SELECT, borderWidth: 3 } },
+      },
+      {
+        type: "heatmap",
+        name: POP_ROW,
+        cursor: "default",
+        data: popCells.map((c) => ({ value: [c.cluster - 1, 0, c.pop], popCell: c })),
+        label: { show: true, color: TEXT, fontWeight: "bold", 
+          // בטלפון התאים צרים מדי לסימן האחוז, והוא מופיע רק בשם השורה
+          formatter: (p: { data: { popCell: Cell } }) => `${Math.round(p.data.popCell.pop * 100)}${isPhone ? "" : "%"}` },
+        itemStyle: { borderColor: "#FFFFFF", borderWidth: 1 },
+        emphasis: { disabled: true },
       },
     ],
   } as EChartsOption;
