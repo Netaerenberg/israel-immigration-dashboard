@@ -1,4 +1,4 @@
-// עמוד הפתיחה: השאלה המרכזית, שאלות המשנה ותיאור קצר של הנתונים.
+// עמוד הפתיחה: השאלה המרכזית, שאלות המשנה, תיאור קצר של הנתונים ותהליך העבודה.
 import { useMemo } from "react";
 import type { EChartsOption } from "echarts";
 import { Avatar, Box, Button, ButtonBase, Skeleton, Stack, Typography } from "@mui/material";
@@ -13,6 +13,7 @@ import { formatNumber } from "../lib/format";
 import { PAGES, type Page } from "../lib/pages";
 import { CATEGORICAL, SEQUENTIAL, baseOption, xAxisBase, yAxisBase } from "../lib/theme";
 import type { Meta, Oleh } from "../lib/types";
+import ProcessTimeline from "./home/ProcessTimeline";
 
 const YEAR_CHART_HEIGHT = 340;
 
@@ -44,6 +45,10 @@ export default function Home() {
         ) : (
           <Skeleton variant="rounded" height={YEAR_CHART_HEIGHT} />
         )}
+      </Section>
+
+      <Section title="תהליך המחקר והפיתוח" sub="כך הגענו מהשאלה הראשונה ועד לאתר הזה, בשישה צעדים.">
+        <ProcessTimeline />
       </Section>
 
       <Typography variant="body2" color="textSecondary">
