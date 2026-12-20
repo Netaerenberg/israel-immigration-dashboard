@@ -80,10 +80,11 @@ export function mapOption(points: MapPoint[], mode: MapMode, isPhone: boolean): 
       map: MAP_NAME, roam: true, scaleLimit: { min: 1, max: 8 },
       // המפה ממלאת את רוב הגובה, והמקרא בצד
       top: 10, bottom: 10, left: isPhone ? 10 : 150, right: 10,
-      // התצוגה ממוסגרת לאזור היישובים, וקו המתאר של היבשה לא מצויר: קובץ הרקע חתוך למלבן,
-      // ובלי קו מתאר שולי החיתוך לא נראים כמו גבול. היבשה מובחנת מהים רק בצבע.
+      // התצוגה ממוסגרת לאזור היישובים. ישראל והגדה המערבית ורצועת עזה באפור (שם נמצאים יישובי הקליטה),
+      // והמדינות השכנות בהירות יותר, כדי שהעין תתמקד בנקודות. קווי הגבול דקים ובאפור, כרקע ולא כנתון.
       boundingCoords: [[34.2, 33.35], [35.95, 29.45]],
-      itemStyle: { areaColor: "#ECEFF3", borderWidth: 0 },
+      itemStyle: { areaColor: "#F7F8FA", borderColor: "#AEB6BF", borderWidth: 0.8 },
+      regions: ["ישראל", "הגדה המערבית ורצועת עזה"].map((name) => ({ name, itemStyle: { areaColor: "#E6EAEF" } })),
       emphasis: { disabled: true },
       silent: true,
     },

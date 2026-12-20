@@ -55,11 +55,12 @@ const loadQ4 = () =>
     return res.json() as Promise<Q4Data>;
   }));
 
-// מפת הרקע נרשמת ב-ECharts פעם אחת, בשם הזה, ואז אפשר לצייר עליה (geo)
+// מפת הרקע (גבולות מ-Natural Earth, נוצרת ב-scripts/q4_borders.py) נרשמת ב-ECharts פעם אחת, בשם הזה,
+// ואז אפשר לצייר עליה (geo)
 export const MAP_NAME = "israel";
 let mapP: Promise<void> | null = null;
 const loadMap = () =>
-  (mapP ??= Promise.all([fetch(url("region.geo.json")).then((r) => r.json()), import("echarts")]).then(
+  (mapP ??= Promise.all([fetch(url("q4_borders.geo.json")).then((r) => r.json()), import("echarts")]).then(
     ([geo, echarts]) => echarts.registerMap(MAP_NAME, geo),
   ));
 
