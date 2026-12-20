@@ -1,7 +1,7 @@
 // תרשימי שאלה 2 (ECharts): מפת החום ופיזור יישובי הקליטה.
 import type { EChartsOption } from "echarts";
 import { CLUSTERS, LABELS } from "../../lib/constants";
-import { formatNumber, formatPercent, rtlTooltip } from "../../lib/format";
+import { embedRtl, formatNumber, formatPercent, rtlTooltip } from "../../lib/format";
 import { AXIS, CATEGORICAL, DIVERGING, GRID, MUTED, TEXT, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
 import type { Oleh } from "../../lib/types";
 import { ALL, isUnstable, type Cell } from "./data";
@@ -34,6 +34,20 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
       `באוכלוסייה: ${formatPercent(c.pop)} (צפויים ${formatNumber(Math.round(c.expected))} עולים)<br/><b>${times(c.ratio)}</b>` +
       (isUnstable(c) ? `<br/><i>מעט עולים בפועל ומעט צפויים: היחס לא יציב</i>` : ""));
   };
+  // אחוזים כתובים רק בשורת כלל העולים ובשורה של הארץ שנבחרה: מספר בכל תא היה מסתיר את דפוס הצבעים.
+  // בטלפון התאים צרים מדי לסימן האחוז
+  const percent = (share: number) => `${share > 0 && share < 0.005 ? "<1" : Math.round(share * 100)}${isPhone ? "" : "%"}`;
+  const shareLabel = (c: Cell, color = TEXT) => ({
+    show: c.country === ALL || c.country === selCountry, formatter: percent(c.share), color, fontWeight: "bold",
+  });
+  const logRatio = (c: Cell) => Math.max(-LOG_MAX, Math.min(LOG_MAX, Math.log2(c.ratio)));
+  const totals = new Map<string, number>();
+  for (const c of cells) totals.set(c.country, (totals.get(c.country) ?? 0) + c.n);
+  const rowName = (v: string) => {
+    const n = totals.get(v);
+    const text = n !== undefined && !isPhone ? embedRtl(`${v} (${formatNumber(n)})`) : v;
+    return v === POP_ROW || v === ALL || v === selCountry ? `{strong|${text}}` : text;
+  };
   const border = (c: Cell) => (isSel(c) ? { borderColor: SELECT, borderWidth: 3 } : { borderColor: "#FFFFFF", borderWidth: 1 });
 
   return {
@@ -44,7 +58,7 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
     xAxis: { ...xAxisBase(LABELS.peri), type: "category", data: CLUSTERS.map(String), splitArea: { show: false } },
     yAxis: { ...yAxisBase(""), type: "category", data: [...HEADER_ROWS, ...countries], inverse: true, splitLine: { show: false },
       axisTick: { show: false }, axisLine: { show: false },
-      axisLabel: { color: TEXT, fontWeight: (v: string) => (v === ALL || v === POP_ROW ? "bold" : "normal") } as never },
+      axisLabel: { color: TEXT, formatter: rowName, rich: { strong: { color: TEXT, fontWeight: "bold" } } } },
     visualMap: [{
       type: "continuous", seriesIndex: 0, min: -LOG_MAX, max: LOG_MAX, dimension: 2,
       inRange: { color: DIVERGING }, orient: "horizontal", left: "center", bottom: 10,
@@ -62,8 +76,9 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
       {
         type: "heatmap",
         data: reliable.map((c) => ({
-          value: [...point(c), Math.max(-LOG_MAX, Math.min(LOG_MAX, Math.log2(c.ratio)))],
+          value: [...point(c), logRatio(c)],
           cell: c, itemStyle: border(c),
+          label: shareLabel(c, Math.abs(logRatio(c)) > 2.4 ? "#FFFFFF" : TEXT), // לבן על קצות הסולם הכהים
         })),
         emphasis: { itemStyle: { borderColor: SELECT, borderWidth: 3 } },
       },
@@ -72,6 +87,7 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
         name: "לא יציב",
         data: unstable.map((c) => ({
           value: [...point(c), 0], cell: c,
+          label: { ...shareLabel(c), backgroundColor: "#FFFFFF", padding: 2 },
           itemStyle: { color: "#FFFFFF", ...border(c),
             decal: { symbol: "rect", color: "#AEB6BF", dashArrayX: [1, 0], dashArrayY: [1.5, 4], rotation: -Math.PI / 4 } },
         })),
@@ -82,9 +98,7 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
         name: POP_ROW,
         cursor: "default",
         data: popCells.map((c) => ({ value: [c.cluster - 1, 0, c.pop], popCell: c })),
-        label: { show: true, color: TEXT, fontWeight: "bold", 
-          // בטלפון התאים צרים מדי לסימן האחוז, והוא מופיע רק בשם השורה
-          formatter: (p: { data: { popCell: Cell } }) => `${Math.round(p.data.popCell.pop * 100)}${isPhone ? "" : "%"}` },
+        label: { show: true, color: TEXT, fontWeight: "bold",  formatter: (p: { data: { popCell: Cell } }) => percent(p.data.popCell.pop) },
         itemStyle: { borderColor: "#FFFFFF", borderWidth: 1 },
         emphasis: { disabled: true },
       },
