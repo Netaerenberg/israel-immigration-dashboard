@@ -12,3 +12,6 @@ data/*.csv
 node_modules/
 dist/
 *.tsbuildinfo
+
+# קובצי המקור של הלמ"ס (גדולים, לא שלנו). הסקריפטים מחפשים אותם כאן
+data/cbs/
