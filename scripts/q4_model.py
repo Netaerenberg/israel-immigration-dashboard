@@ -9,8 +9,8 @@
 3. בודק את המודל: מאמן על 80% מהעולים, בודק על 20%, ומשווה לניחוש נאיבי (תמיד התשובה השכיחה).
 4. מאמן את המודל על כל העולים, ומחשב לכל צירוף של מאפיינים:
    - מה המודל מעריך (הסתברות לכל תשובה),
-   - מה קרה בפועל לעולים עם אותו צירוף (כמה היו, לאן הגיעו, באילו יישובים).
-5. שומר הכול ל-JSON.
+   - מה קרה בפועל לעולים עם אותו צירוף (כמה היו, לאן הגיעו, ובכל יישוב כמה עולים נקלטו).
+5. שומר הכול ל-JSON, יחד עם רשימת היישובים והקואורדינטות שלהם (למפה).
 
 הרצה (מתיקיית השורש של המאגר):
     python scripts/q4_model.py
@@ -28,12 +28,12 @@ from sklearn.metrics import accuracy_score, balanced_accuracy_score, confusion_m
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "data" / "olim_final.csv.gz"
+COORDS = ROOT / "data" / "town_coords.csv"  # קו רוחב ואורך לכל יישוב, למפה
 OUT = ROOT / "public" / "data" / "q4.json"
 
 SEED = 0  # קבוע, כדי שכל הרצה תיתן בדיוק אותן תוצאות
 N_COUNTRIES = 25  # 25 הארצות הגדולות (מעל 800 עולים כל אחת). השאר: "ארץ אחרת"
 N_JOBS = 18  # 18 המקצועות הנפוצים. השאר: "מקצוע אחר"
-TOP_TOWNS = 8  # כמה יישובים להציג לכל צירוף
 OTHER_COUNTRY, OTHER_JOB = "ארץ אחרת", "מקצוע אחר"
 
 # קבוצות גיל: חלוקה שיש לה משמעות לקליטה (ילדים, צעירים, גיל עבודה, לפני פרישה, פנסיה)
@@ -149,6 +149,7 @@ def profiles(df: pd.DataFrame) -> list:
     groups = df.groupby(FEATURES, observed=True)
     counts = {name: groups[name].value_counts().unstack(fill_value=0) for name in TARGETS}
     towns = groups["yeshuv_klita"].value_counts()
+    town_index = {t: i for i, t in enumerate(TOWNS)}
 
     out = []
     for i, row in combos.iterrows():
@@ -161,23 +162,33 @@ def profiles(df: pd.DataFrame) -> list:
         }
         if n > 0:
             item["actual"] = {name: [int(counts[name].loc[key].get(c, 0)) for c in range(3)] for name in TARGETS}
-            item["towns"] = [[t, int(c)] for t, c in towns.loc[key].head(TOP_TOWNS).items()]
+            # כל היישובים של הצירוף, מהגדול לקטן: [מספר היישוב ברשימה towns, מספר עולים]
+            item["towns"] = [[town_index[t], int(c)] for t, c in towns.loc[key].items()]
         out.append(item)
     return out
 
 
 def overall(df: pd.DataFrame) -> dict:
-    """הממוצע של כלל העולים, להשוואה."""
+    """כלל העולים, להשוואה: כמה בכל קבוצה, וכמה בכל יישוב (לפי הסדר של רשימת towns)."""
+    per_town = df["yeshuv_klita"].value_counts()
     return {
         "n": len(df),
         **{name: [int((df[name] == c).sum()) for c in range(3)] for name in TARGETS},
-        "towns": [[t, int(c)] for t, c in df["yeshuv_klita"].value_counts().head(TOP_TOWNS).items()],
+        "towns": [int(per_town[t]) for t in TOWNS],
     }
 
 
+def town_table() -> list:
+    """רשימת היישובים: שם, ומיקום [קו אורך, קו רוחב] או null כשאין קואורדינטות."""
+    coords = pd.read_csv(COORDS, encoding="utf-8-sig").set_index("yeshuv_klita")
+    return [{"name": t, "lonlat": [round(float(coords.at[t, "lon"]), 4), round(float(coords.at[t, "lat"]), 4)]
+             if t in coords.index else None} for t in TOWNS]
+
+
 def main() -> None:
-    global CATEGORIES
+    global CATEGORIES, TOWNS
     df = load()
+    TOWNS = df["yeshuv_klita"].value_counts().index.tolist()  # מהגדול לקטן
     print(f"{len(df):,} עולים עם יישוב ומדדים")
     # הערכים האפשריים של כל מאפיין, מהשכיח לנדיר ("אחר" בסוף)
     CATEGORIES = {
@@ -193,10 +204,13 @@ def main() -> None:
         "options": CATEGORIES,
         "targets": {name: {"label": t["label"], "classes": t["classes"]} for name, t in TARGETS.items()},
         "evaluation": evaluate(df),
+        "towns": town_table(),
         "overall": overall(df),
         "profiles": profiles(df),
     }
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    missing = sum(t["lonlat"] is None for t in result["towns"])
+    print(f"יישובים: {len(TOWNS)}, מהם {missing} בלי קואורדינטות (לא יופיעו במפה)")
     print(f"נשמר: {OUT.relative_to(ROOT)} ({OUT.stat().st_size / 1e6:.1f}MB, {len(result['profiles']):,} צירופים)")
 
 
