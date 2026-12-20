@@ -96,7 +96,8 @@ export function mapOption(points: MapPoint[], mode: MapMode, isPhone: boolean): 
           text: [formatPercent(maxShare), "0%"], textStyle: { color: TEXT, fontSize: 12 }, show: !isPhone },
     series: [{
       type: "scatter", coordinateSystem: "geo", symbolSize: 9,
-      itemStyle: { borderColor: "#FFFFFF", borderWidth: 0.8 },
+      // במצב היחס, נקודה "כמו כלל העולים" כמעט לבנה, ולכן מקבלת מסגרת כהה כדי שתיראה על רקע היבשה
+      itemStyle: mode === "ratio" ? { borderColor: "#7B8794", borderWidth: 0.7 } : { borderColor: "#FFFFFF", borderWidth: 0.8 },
       data: sorted.map((p) => ({ value: [p.lonlat[0], p.lonlat[1], value(p)], p })),
     }],
   } as EChartsOption;
@@ -138,7 +139,8 @@ export function accuracyOption(labels: Record<TargetKey, string>, ev: Record<Tar
     } },
     grid: { left: 60, right: 20, top: 30, bottom: 60, containLabel: true },
     xAxis: { ...xAxisBase(""), type: "category", inverse: true, data: keys.map((k) => labels[k]), axisTick: { show: false }, // inverse: הראשון מימין, כמו בקריאה
-      axisLabel: { color: TEXT, interval: 0 } }, // interval: 0 = להציג את כל התוויות, גם כשהן צפופות
+      // interval: 0 = להציג את כל התוויות. תווית ארוכה נשברת לשתי שורות, כדי לא לעלות על השכנה (בטלפון)
+      axisLabel: { color: TEXT, interval: 0, lineHeight: 15, formatter: (v: string) => v.replace(" של ", "\nשל ").replace(" או ", "\nאו ") } },
     yAxis: { ...yAxisBase("אחוז הניחושים הנכונים"), type: "value", min: 0, max: 0.6, axisLabel: { color: TEXT, formatter: (v: number) => `${Math.round(v * 100)}%` } },
     series: series.map((s) => ({
       type: "bar", name: s.name, itemStyle: { color: s.color }, barMaxWidth: 34,
