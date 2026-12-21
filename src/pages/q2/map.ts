@@ -4,12 +4,13 @@
 import { useEffect, useState } from "react";
 import type { EChartsOption } from "echarts";
 import { formatNumber, rtlTooltip } from "../../lib/format";
-import { CATEGORICAL, MUTED, TEXT, TEXT_MUTED, baseOption } from "../../lib/theme";
+import { TEXT, TEXT_MUTED, baseOption } from "../../lib/theme";
 import type { Oleh } from "../../lib/types";
-import { ALL } from "./data";
+import { ALL, SELECT_COLOR } from "./data";
 
 const MAP_NAME = "q2-region";
-const SELECT = TEXT; // אותו צבע בחירה כמו מסגרת התא הנבחר במפת החום
+const SELECT = SELECT_COLOR; // אותו ירוק כמו מסגרת התא שנבחר במפת החום
+const CONTEXT = "#CBD2D9"; // יישובי הארץ באשכולות האחרים: אפור בהיר, רקע בלבד
 const MAX_PX = 44; // קוטר הנקודה של היישוב הגדול ביותר בתצוגה
 const MIN_PX = 4;
 let registered = false;
@@ -49,7 +50,10 @@ function niceBelow(x: number): number {
   return [5, 2, 1].map((m) => m * p).find((v) => v <= x) ?? p;
 }
 
-export function mapOption(rows: Oleh[], country: string, cluster: number | null): EChartsOption {
+/** מצב הזום של המפה: נשמר בעמוד, כדי שלחיצה על תא אחר במפת החום לא תחזיר את המפה לגודל המקורי. */
+export interface MapView { zoom: number; center: number[] }
+
+export function mapOption(rows: Oleh[], country: string, cluster: number | null, view: MapView | null): EChartsOption {
   // יישוב -> [קו אורך, קו רוחב, מספר עולים מהארץ, אשכול]
   const towns = new Map<string, { lon: number; lat: number; n: number; k: number }>();
   const all = country === ALL;
@@ -74,11 +78,14 @@ export function mapOption(rows: Oleh[], country: string, cluster: number | null)
     data: data.map((p) => ({
       name: p.name, value: [p.lon, p.lat, p.n, p.k],
       // יישוב מודגש לא קטן מ-8 פיקסלים, כדי שגם יישוב קטן באשכול שנבחר ייראה
-      symbolSize: color === SELECT ? Math.max(8, size(p.n)) : size(p.n),
-      label: { show: labelTop.has(p.name), formatter: p.name, position: "right" as const, color: TEXT, fontSize: 14, fontWeight: "bold" as const },
+      symbolSize: color === SELECT ? Math.max(9, size(p.n)) : size(p.n),
+      label: { show: labelTop.has(p.name), formatter: p.name, position: "right" as const, color: TEXT, fontSize: 14, fontWeight: "bold" as const,
+        backgroundColor: "rgba(255,255,255,0.8)", padding: [1, 3], borderRadius: 3 },
     })),
     labelLayout: { hideOverlap: true },
-    itemStyle: { color, opacity: color === MUTED ? 0.75 : 0.85, borderColor: "#FFFFFF", borderWidth: 0.5 },
+    // הירוק מלא עם קו לבן סביבו, כדי שכל עיגול ייראה בבירור גם כשהם צפופים
+    itemStyle: { color, opacity: color === CONTEXT ? 0.7 : 0.95, borderColor: "#FFFFFF", borderWidth: color === CONTEXT ? 0.5 : 1.5 },
+    z: color === CONTEXT ? 2 : 3,
   });
 
   // מקרא גודל: שלושה עיגולים לדוגמה בפינה השמאלית התחתונה
@@ -103,7 +110,9 @@ export function mapOption(rows: Oleh[], country: string, cluster: number | null)
       return rtlTooltip(`<b>${d.name}</b><br/>אשכול ${d.value[3]}<br/>${formatNumber(d.value[2])} עולים`);
     } },
     geo: {
-      map: MAP_NAME, roam: false, silent: true, aspectScale: 0.86,
+      // אפשר להתקרב (גלגלת או צביטה) ולגרור. עד פי 10, ולא קטן מהגודל המקורי
+      map: MAP_NAME, roam: true, scaleLimit: { min: 1, max: 10 }, silent: true, aspectScale: 0.86,
+      ...(view ?? {}),
       boundingCoords: [[34.15, 33.35], [36.0, 29.45]],
       top: 8, bottom: 90, left: 8, right: 8,
       itemStyle: { areaColor: "#F3F5F7", borderColor: "#D5DAE0", borderWidth: 0.6 },
@@ -122,8 +131,8 @@ export function mapOption(rows: Oleh[], country: string, cluster: number | null)
         label: { show: true, formatter: "{b}", position: "left", color: TEXT_MUTED, fontSize: 13 },
       },
       ...(cluster !== null
-        ? [series(lo, MUTED, "יישובים באשכולות אחרים"), series(hi, SELECT, `יישובים באשכול ${cluster}`)]
-        : [series(pts, CATEGORICAL[0], "יישובים")]),
+        ? [series(lo, CONTEXT, "יישובים באשכולות אחרים"), series(hi, SELECT, `יישובים באשכול ${cluster}`)]
+        : [series(pts, SELECT, "יישובים")]),
     ],
   } as EChartsOption;
 }

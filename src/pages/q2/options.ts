@@ -3,9 +3,9 @@ import type { EChartsOption } from "echarts";
 import { CLUSTERS, LABELS } from "../../lib/constants";
 import { embedRtl, formatNumber, formatPercent, rtlTooltip } from "../../lib/format";
 import { DIVERGING, MUTED, TEXT, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import { ALL, isUnstable, type Cell } from "./data";
+import { ALL, SELECT_COLOR, isUnstable, type Cell } from "./data";
 
-const SELECT = TEXT; // צבע הבחירה: מסגרת התא הנבחר
+const SELECT = SELECT_COLOR; // מסגרת התא הנבחר, באותו ירוק של היישובים במפת ישראל
 // שורת הייחוס שמעל הארצות: אחוז תושבי ישראל בכל אשכול, ושורה ריקה שמפרידה בין שני סולמות הצבע
 const POP_ROW = "תושבי ישראל (%)";
 const HEADER_ROWS = [POP_ROW, ""];
@@ -47,7 +47,7 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
     const text = n !== undefined && !isPhone ? embedRtl(`${v} (${formatNumber(n)})`) : v;
     return v === POP_ROW || v === ALL || v === selCountry ? `{strong|${text}}` : text;
   };
-  const border = (c: Cell) => (isSel(c) ? { borderColor: SELECT, borderWidth: 3 } : { borderColor: "#FFFFFF", borderWidth: 1 });
+  const border = (c: Cell) => (isSel(c) ? { borderColor: SELECT, borderWidth: 4 } : { borderColor: "#FFFFFF", borderWidth: 1 });
 
   return {
     ...baseOption(),
@@ -79,7 +79,7 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
           cell: c, itemStyle: border(c),
           label: shareLabel(c, Math.abs(logRatio(c)) > 2.4 ? "#FFFFFF" : TEXT), // לבן על קצות הסולם הכהים
         })),
-        emphasis: { itemStyle: { borderColor: SELECT, borderWidth: 3 } },
+        emphasis: { itemStyle: { borderColor: TEXT, borderWidth: 2 } }, // ריחוף: מסגרת דקה כהה, לחיצה: ירוק
       },
       {
         type: "heatmap",
@@ -90,7 +90,7 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
           itemStyle: { color: "#FFFFFF", ...border(c),
             decal: { symbol: "rect", color: "#AEB6BF", dashArrayX: [1, 0], dashArrayY: [1.5, 4], rotation: -Math.PI / 4 } },
         })),
-        emphasis: { itemStyle: { borderColor: SELECT, borderWidth: 3 } },
+        emphasis: { itemStyle: { borderColor: TEXT, borderWidth: 2 } }, // ריחוף: מסגרת דקה כהה, לחיצה: ירוק
       },
       {
         type: "heatmap",

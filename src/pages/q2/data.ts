@@ -5,6 +5,9 @@ import type { Oleh, PopulationShares } from "../../lib/types";
 export const MIN_N = 30; // מתחת לזה (גם בפועל וגם בצפוי) היחס לא יציב (טעות יחסית של כ-1/שורש n)
 const TOP_COUNTRIES = 15;
 export const ALL = "כלל העולים";
+/** צבע הבחירה, משותף למפת החום ולמפת ישראל: מסגרת התא שנבחר והיישובים שלו במפה.
+ * ירוק (Okabe-Ito), שלא משמש לשום דבר אחר בעמוד: כתום וכחול שמורים ליחס במפת החום. */
+export const SELECT_COLOR = "#009E73";
 
 /** הארץ והאשכול שנבחרו במפת החום. cluster = null: נבחרה ארץ בלי אשכול. */
 export interface Selection { country: string; cluster: number | null }
