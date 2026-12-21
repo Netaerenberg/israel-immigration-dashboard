@@ -58,6 +58,10 @@ def main() -> None:
     genders = sorted(df["gender"].dropna().unique().tolist())
 
     machoz = df.groupby("yeshuv_klita")["machoz"].first()
+    # קואורדינטות למפה (scripts/data_prep/town_coords.py). יישוב שלא הותאם מקבל null
+    coords_path = ROOT / "data" / "town_coords.csv"
+    coords = (pd.read_csv(coords_path, encoding="utf-8-sig").set_index("yeshuv_klita")
+              if coords_path.exists() else pd.DataFrame(columns=["lat", "lon"]))
     peri, socio = index_table(df, "peri"), index_table(df, "socio")
     subcont = df.groupby("erez_moza")["subcont"].agg(lambda s: s.mode().iat[0])
 
@@ -66,6 +70,8 @@ def main() -> None:
         "district": None if pd.isna(machoz[t]) else machoz[t],
         "peri": peri.get(t, {}),
         "socio": socio.get(t, {}),
+        "lat": float(coords.at[t, "lat"]) if t in coords.index else None,
+        "lon": float(coords.at[t, "lon"]) if t in coords.index else None,
     } for t in towns]
     countries_file = [{"name": c, "subcont": subcont[c]} for c in countries]
 

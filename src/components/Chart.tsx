@@ -10,7 +10,8 @@ const ReactECharts = lazy(() => import("echarts-for-react"));
 // SVG ולא קנבס: טקסט בעברית עם סימני פיסוק מוצג נכון רק כך
 const RENDER_OPTS = { renderer: "svg" } as const;
 
-type ChartEvents = Record<string, (params: unknown) => void>;
+// הארגומנט השני הוא מופע התרשים (echarts-for-react מעביר אותו), למשל כדי לקרוא את מצב הזום במפה
+type ChartEvents = Record<string, (params: unknown, chart?: EChartsType) => void>;
 
 interface ChartProps {
   option: EChartsOption;
@@ -38,7 +39,7 @@ function useStableEvents(onEvents?: ChartEvents): ChartEvents {
   });
   const names = Object.keys(onEvents ?? {}).join();
   return useMemo(
-    () => Object.fromEntries(names.split(",").filter(Boolean).map((name) => [name, (p: unknown) => latest.current?.[name]?.(p)])),
+    () => Object.fromEntries(names.split(",").filter(Boolean).map((name) => [name, (p: unknown, chart?: EChartsType) => latest.current?.[name]?.(p, chart)])),
     [names],
   );
 }

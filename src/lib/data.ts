@@ -36,6 +36,8 @@ function decode(file: OlimFile, towns: Town[], countries: Country[], meta: Meta)
       periIndex: c.periYear[i],
       socio: s ? s[0] : null,
       socioValue: s ? s[1] : null,
+      lat: t.lat ?? null,
+      lon: t.lon ?? null,
       socioIndex: c.socioYear[i],
     };
   }
