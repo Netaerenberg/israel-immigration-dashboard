@@ -11,13 +11,13 @@
 //    הוא מספר עולים שונה מאוד. אחוזי העולים כתובים רק בשורת כלל העולים ובארץ שנבחרה, כדי לא להעמיס. היא מופרדת ברווח כי הסולם שלה שונה.
 // 3. תא מסומן בקווים אלכסוניים (לא יציב) רק כשגם מספר העולים בפועל וגם המספר הצפוי לפי
 //    האוכלוסייה נמוכים מ-30. כשאחד מהם גבוה, היחס או הפער מהצפוי מבוססים דיים.
-// 4. מתחת למפת החום: מפת שטחים (treemap) של יישובי הקליטה של הארץ שנבחרה. כל מלבן הוא יישוב ושטחו הוא
-//    מספר העולים, והמלבנים מקובצים לבלוק לכל אשכול, לפי הסדר 1-10 כמו העמודות של מפת החום.
-//    לחיצה על תא במפת החום צובעת את הבלוק של האשכול בירוק, אותו ירוק כמו מסגרת התא, ושאר הבלוקים בהירים.
-//    לחיצה על יישוב במפת השטחים בוחרת את התא שלו במפת החום (קישור בשני הכיוונים).
-//    מפת השטחים החליפה תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (נקודות על ציר מספרי). שטח פחות מדויק
-//    מאורך להשוואה, אבל המשימה כאן היא לזהות אילו יישובים מרכיבים כל אשכול, וכל מלבן מציג גם את המספר עצמו.
+// 4. מתחת למפת החום: תרשים זרימה מהארץ שנבחרה (מימין), דרך האשכולות, אל יישובי הקליטה (משמאל).
+//    עובי הפס הוא מספר העולים, ולכן הוא מוסיף את מה שאין במפת החום: לאילו יישובים בדיוק הגיעו העולים.
+//    לחיצה על תא במפת החום מציגה רק את הזרימה של האשכול שלו, בירוק כמו מסגרת התא, בסולם משלו
+//    (אשכול פריפריאלי קטן היה אחרת חוט דק). לחיצה על אשכול או יישוב בתרשים בוחרת את התא במפת החום.
+//    התרשים החליף תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (נקודות על ציר מספרי).
 import { useMemo, useState } from "react";
+import { Button } from "@mui/material";
 import Chart from "../components/Chart";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
@@ -30,7 +30,7 @@ import { usePopulationShares } from "../lib/data";
 import { formatNumber, formatYears } from "../lib/format";
 import type { Oleh, PopulationShares } from "../lib/types";
 import { ALL, MIN_N, buildCells, type Cell, type Selection } from "./q2/data";
-import { treemapHeight, treemapOption } from "./q2/treemap";
+import { sankeyHeight, sankeyOption } from "./q2/sankey";
 import { heatmapHeight, heatmapOption } from "./q2/options";
 
 const QUESTION =
@@ -101,11 +101,12 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
   const cluster = emptyPick ? null : picked;
 
   const heatmap = useMemo(() => heatmapOption(countries, cells, country, cluster, isPhone), [countries, cells, country, cluster, isPhone]);
-  const treemap = useMemo(() => treemapOption(known, country, cluster), [known, country, cluster]);
-  // הקישור עובד בשני הכיוונים: לחיצה על יישוב או על בלוק במפת השטחים בוחרת את התא המתאים במפת החום
-  const onTreemapClick = (p: unknown) => {
-    const k = (p as { data?: { k?: number } }).data?.k;
-    if (k) onSelect({ country, cluster: k });
+  const sankey = useMemo(() => sankeyOption(known, country, cluster), [known, country, cluster]);
+  // הקישור עובד בשני הכיוונים: לחיצה על אשכול או על יישוב בתרשים הזרימה בוחרת את התא המתאים במפת החום
+  const onSankeyClick = (p: unknown) => {
+    const d = (p as { dataType?: string; data?: { k?: number; name?: string } });
+    if (d.dataType !== "node") return;
+    if (d.data?.k) onSelect({ country, cluster: d.data.k });
   };
 
   const onCellClick = (p: unknown) => {
@@ -113,10 +114,10 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     if (cell) onSelect({ country: cell.country, cluster: cell.cluster });
   };
 
-  const treemapTitle = `לאילו יישובים הגיעו עולי ${country}${cluster !== null ? `: אשכול ${cluster} מודגש` : ""}`;
-  const treemapCaption = emptyPick
+  const sankeyTitle = cluster !== null ? `מאין ולאן: עולי ${country} באשכול ${cluster}` : `מאין ולאן: עולי ${country} לפי אשכול ויישוב`;
+  const sankeyCaption = emptyPick
     ? `אין לעולי ${country} יישובים באשכול ${picked} בסינון הזה.`
-    : "כל מלבן הוא יישוב, ושטחו הוא מספר העולים. ירוק: האשכול שנבחר במפת החום. לחיצה על יישוב בוחרת את האשכול שלו.";
+    : cluster !== null ? "עובי הפס = מספר העולים. ירוק: התא שנבחר במפת החום." : "עובי הפס = מספר העולים. לחיצה על אשכול כאן או על תא במפת החום מציגה את היישובים שלו.";
 
   if (known.length === 0) return <StatusMessage>אין עולים עם אשכול ידוע בסינון הנוכחי.</StatusMessage>;
 
@@ -130,8 +131,13 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
           caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על תא מסמנת אותו בירוק, ואת היישובים שלו למטה.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
         />
       </Section>
-      <Section title={`${treemapTitle} (${yearsLabel})`}>
-        <Chart option={treemap} height={treemapHeight} caption={treemapCaption} onEvents={{ click: onTreemapClick }} />
+      <Section
+        title={`${sankeyTitle} (${yearsLabel})`}
+        // תמיד באותו מקום, ומושבת כשלא נבחר אשכול, כדי שהכותרת לא תזוז
+        action={<Button size="small" disabled={cluster === null} onClick={() => onSelect({ country, cluster: null })}>כל האשכולות</Button>}
+      >
+        {/* key: תרשים חדש בכל בחירה. בציור מחדש של אותו תרשים זרימה, ECharts נכשל כשהעכבר יוצא מפס שכבר לא קיים */}
+        <Chart key={`${country}|${cluster}`} option={sankey} height={sankeyHeight} caption={sankeyCaption} onEvents={{ click: onSankeyClick }} />
       </Section>
     </>
   );
