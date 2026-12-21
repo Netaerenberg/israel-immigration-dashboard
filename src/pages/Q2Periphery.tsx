@@ -98,8 +98,11 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     picked !== null && !known.some((r) => (country === ALL || r.country === country) && r.peri === picked);
   const cluster = emptyPick ? null : picked;
 
-  const heatmap = useMemo(() => heatmapOption(countries, cells, country, cluster, isPhone), [countries, cells, country, cluster, isPhone]);
-  const [boundary, setBoundary] = useState(4); // הפריפריה = אשכולות 1 עד boundary
+  const [boundary, setBoundary] = useState(4); // הפריפריה = אשכולות 1 עד boundary, משותף לשני הגרפים
+  const heatmap = useMemo(
+    () => heatmapOption(countries, cells, country, cluster, isPhone, boundary),
+    [countries, cells, country, cluster, isPhone, boundary],
+  );
   const periRows = useMemo(() => {
     const byCountry = new Map<string, PeriRow>();
     for (const c of cells) {
@@ -119,6 +122,13 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     const cell = (p as { data?: { cell?: Cell } }).data?.cell; // אין cell בשורת האוכלוסייה, והיא לא ניתנת לבחירה
     if (cell) onSelect({ country: cell.country, cluster: cell.cluster });
   };
+  // משפט שמראה את החיבור בין הגרפים: האחוזים של הארץ במפת החום, אשכול אחר אשכול, והסכום שלהם בגרף שמתחת
+  const selRow = periRows.find((r) => r.name === country);
+  const sumSentence = selRow
+    ? `${country}: ${selRow.shares.slice(0, boundary).map((v) => (v > 0 && v < 0.001 ? "פחות מ-0.1%" : `${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%`)).join(" + ")} ` +
+      `(אשכולות 1-${boundary} במפת החום) = ${Math.round(selRow.shares.slice(0, boundary).reduce((a, b) => a + b, 0) * 100)}% בפריפריה`
+    : undefined;
+
   const onBarClick = (p: unknown) => {
     const row = periRows[(p as { dataIndex: number }).dataIndex];
     if (row && row.name !== "תושבי ישראל") onSelect({ country: row.name, cluster: null });
@@ -142,13 +152,13 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
           option={heatmap}
           height={heatmapHeight(countries.length)}
           onEvents={{ click: onCellClick }}
-          caption={`כחול: יותר עולים מהצפוי. כתום: פחות.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
+          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. מסגרת סגולה: אשכולות הפריפריה.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
         />
       </Section>
-      <Section title={`איזה אחוז מהעולים נקלט בפריפריה (${yearsLabel})`} action={boundaryPicker}>
+      <Section title={`איזה אחוז מהעולים נקלט בפריפריה (${yearsLabel})`} sub={sumSentence} action={boundaryPicker}>
         <Chart
           option={periphery} height={peripheryHeight(periRows.length)} onEvents={{ click: onBarClick }}
-          caption="סגול: פריפריה, אפור: מרכז. גוון כהה = רחוק יותר מהגבול. לחיצה על ארץ בוחרת אותה במפה."
+          caption="החלק הסגול = סכום התאים במסגרת הסגולה במפת החום. לחיצה על ארץ בוחרת אותה בשני הגרפים."
         />
       </Section>
     </>
