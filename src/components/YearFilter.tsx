@@ -24,7 +24,7 @@ export default function YearFilter({ value, onChange }: YearFilterProps) {
       <ToggleButtonGroup
         size="small" color="primary" aria-label="שנת עלייה"
         value={isAll ? [ALL_YEARS] : value} onChange={(_, next) => choose(next)}
-        sx={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}
+        sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}
       >
         <ToggleButton value={ALL_YEARS} sx={{ px: 0 }}>הכול</ToggleButton>
         {YEARS.map((y) => <ToggleButton key={y} value={y} sx={{ px: 0 }}>{y}</ToggleButton>)}

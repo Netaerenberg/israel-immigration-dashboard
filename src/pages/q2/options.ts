@@ -1,12 +1,11 @@
-// תרשימי שאלה 2 (ECharts): מפת החום ופיזור יישובי הקליטה.
+// תרשימי שאלה 2 (ECharts): מפת החום, ועמודות מוערמות של אחוז העולים בפריפריה.
 import type { EChartsOption } from "echarts";
 import { CLUSTERS, LABELS } from "../../lib/constants";
 import { embedRtl, formatNumber, formatPercent, rtlTooltip } from "../../lib/format";
-import { AXIS, CATEGORICAL, DIVERGING, GRID, MUTED, TEXT, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import type { Oleh } from "../../lib/types";
+import { DIVERGING, GRID, MUTED, TEXT, TEXT_MUTED, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
 import { ALL, isUnstable, type Cell } from "./data";
 
-const SELECT = TEXT; // צבע הבחירה: מסגרת התא הנבחר והיישובים המודגשים
+const SELECT = TEXT; // צבע הבחירה: מסגרת התא הנבחר
 // שורת הייחוס שמעל הארצות: אחוז תושבי ישראל בכל אשכול, ושורה ריקה שמפרידה בין שני סולמות הצבע
 const POP_ROW = "תושבי ישראל (%)";
 const HEADER_ROWS = [POP_ROW, ""];
@@ -106,51 +105,72 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
   } as EChartsOption;
 }
 
-export function stripOption(rows: Oleh[], country: string, cluster: number | null): EChartsOption {
-  // נקודה לכל יישוב ואשכול. יישוב שעבר אשכול בין שני המדדים מופיע בשתי נקודות, כמו במפת החום.
-  // ערך המדד הוא לפי המדד העדכני מבין אלה שבסינון.
-  const towns = new Map<string, { name: string; v: number; k: number; n: number; index: number }>();
-  const all = country === ALL;
-  for (const r of rows) {
-    if (!all && r.country !== country) continue;
-    const id = `${r.town}|${r.peri}`;
-    let t = towns.get(id);
-    if (!t) towns.set(id, (t = { name: r.town, v: r.periValue!, k: r.peri!, n: 0, index: r.periIndex }));
-    t.n++;
-    if (r.periIndex > t.index) {
-      t.index = r.periIndex;
-      t.v = r.periValue!;
-    }
-  }
-  const pts = [...towns.values()];
-  const hi = pts.filter((p) => cluster !== null && p.k === cluster);
-  const lo = pts.filter((p) => !(cluster !== null && p.k === cluster));
-  const labelTop = new Set([...(cluster !== null ? hi : pts)].sort((a, b) => b.n - a.n).slice(0, 6));
-  const series = (data: typeof pts, color: string, name: string) => ({
-    type: "scatter" as const, name,
-    data: data.map((p) => ({
-      name: p.name, value: [p.v, p.n, p.k],
-      label: { show: labelTop.has(p), formatter: p.name, position: "top" as const, color: TEXT, fontSize: 11 },
-    })),
-    symbolSize: color === SELECT ? 11 : 8,
-    labelLayout: { hideOverlap: true },
-    itemStyle: { color, opacity: color === MUTED ? 0.7 : 0.95 },
-  });
+// גוונים לאשכולות בגרף הפריפריה: סגול לפריפריה (כהה = פריפריה רחוקה), אפור למרכז (כהה = מרכז מובהק).
+// גוון אחר מהכחול והכתום של מפת החום, כדי שלא יתפרשו כ"יותר" או "פחות" מהצפוי.
+const PERI_DARK = [74, 44, 122];
+const PERI_LIGHT = [205, 190, 230];
+const CENTER_LIGHT = [228, 231, 235];
+const CENTER_DARK = [140, 150, 162];
+const mix = (a: number[], b: number[], t: number) => `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(",")})`;
+export const PERI_COLOR = mix(PERI_DARK, PERI_DARK, 0);
+
+/** שורה בגרף הפריפריה: שם ו-10 שיעורים (אשכול 1 עד 10). */
+export interface PeriRow { name: string; shares: number[]; total?: number; reference?: boolean }
+
+/** גובה גרף הפריפריה לפי מספר השורות. */
+export const peripheryHeight = (nRows: number) => 90 + nRows * 34;
+
+/**
+ * עמודות מוערמות ומיושרות (Change alignment): כל שורה מחולקת ל-10 האשכולות. אשכולות הפריפריה
+ * (1 עד הגבול שנבחר) נערמים שמאלה מקו האפס, ושאר האשכולות ימינה. כך אורך החלק השמאלי הוא
+ * אחוז העולים בפריפריה, וכל השורות מתחילות מאותו קו ונוח להשוות ביניהן. השורות ממוינות לפי האחוז הזה.
+ */
+export function peripheryOption(rows: PeriRow[], boundary: number, selCountry: string, isPhone: boolean): EChartsOption {
+  const periOf = (r: PeriRow) => r.shares.slice(0, boundary).reduce((a, b) => a + b, 0);
+  const label = (r: PeriRow) => {
+    const text = r.total !== undefined && !isPhone ? embedRtl(`${r.name} (${formatNumber(r.total)})`) : r.name;
+    return r.reference || r.name === selCountry ? `{strong|${text}}` : text;
+  };
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  // סדר הערימה מהקו החוצה: בצד הפריפריה מהאשכול שליד הגבול עד אשכול 1, ובצד המרכז מהאשכול שאחרי הגבול עד 10
+  const order = [
+    ...Array.from({ length: boundary }, (_, i) => boundary - i),
+    ...Array.from({ length: 10 - boundary }, (_, i) => boundary + 1 + i),
+  ];
+  const colorOf = (k: number) => k <= boundary
+    ? mix(PERI_DARK, PERI_LIGHT, boundary === 1 ? 0 : (k - 1) / (boundary - 1))
+    : mix(CENTER_LIGHT, CENTER_DARK, boundary === 9 ? 1 : (k - boundary - 1) / (9 - boundary));
+  const font = "bold 15px Heebo Variable, Heebo, Arial, sans-serif";
 
   return {
     ...baseOption(),
-    legend: { show: cluster !== null, bottom: 0, right: 10 },
-    tooltip: { ...baseOption().tooltip, formatter: (p: unknown) => {
-      const d = p as { name: string; value: [number, number, number] };
-      return rtlTooltip(`<b>${d.name}</b><br/>אשכול ${d.value[2]} (ערך מדד ${d.value[0].toFixed(2)})<br/>${formatNumber(d.value[1])} עולים`);
+    legend: { show: false },
+    tooltip: { ...baseOption().tooltip, trigger: "item", formatter: (p: unknown) => {
+      const { dataIndex, seriesName } = p as { dataIndex: number; seriesName: string };
+      const r = rows[dataIndex];
+      const k = Number(seriesName);
+      return rtlTooltip(`<b>${r.name}</b><br/>אשכול ${k}: ${formatPercent(r.shares[k - 1])}<br/>` +
+        `<b>בפריפריה (אשכולות 1-${boundary}): ${formatPercent(periOf(r))}</b>`);
     } },
-    grid: { left: 70, right: 30, top: 30, bottom: cluster !== null ? 70 : 40, containLabel: true },
-    xAxis: { ...xAxisBase("ערך מדד הפריפריאליות (נמוך = פריפריה, גבוה = מרכז)"), type: "value", scale: true,
-      splitLine: { show: true, lineStyle: { color: GRID } } },
-    yAxis: { ...yAxisBase(`${LABELS.n} מ${country === ALL ? "כל הארצות" : country} ביישוב (סולם לוגריתמי)`), type: "log", min: 1,
-      axisLine: { show: true, onZero: false, lineStyle: { color: AXIS } } },
-    series: cluster !== null
-      ? [series(lo, MUTED, "יישובים באשכולות אחרים"), series(hi, SELECT, `יישובים באשכול ${cluster}`)]
-      : [series(pts, CATEGORICAL[0], "יישובים")],
+    grid: { left: 50, right: 20, top: 40, bottom: 30, containLabel: true },
+    xAxis: { type: "value", min: -0.6, max: 1, interval: 0.2, splitLine: { show: true, lineStyle: { color: GRID } },
+      axisLabel: { color: TEXT, fontSize: 14, formatter: (v: number) => `${Math.round(Math.abs(v) * 100)}%` } },
+    yAxis: { type: "category", inverse: true, position: "right", data: rows.map(label),
+      axisTick: { show: false }, axisLine: { show: false },
+      axisLabel: { color: TEXT, fontSize: 14, rich: { strong: { color: TEXT, fontWeight: "bold", fontSize: 14 } } } },
+    graphic: [
+      { type: "text", left: 60, top: 6, style: { text: `פריפריה: אשכולות 1-${boundary}`, fill: PERI_COLOR, font } },
+      { type: "text", right: 170, top: 6, style: { text: `מרכז: אשכולות ${boundary + 1}-10`, fill: TEXT_MUTED, font } },
+    ],
+    series: order.map((k) => ({
+      type: "bar", name: String(k), stack: k <= boundary ? "peri" : "center", barWidth: 22, barGap: "-100%", // שתי הערימות באותה שורה
+      itemStyle: { color: colorOf(k), borderColor: "#FFFFFF", borderWidth: 0.5 },
+      data: rows.map((r) => (k <= boundary ? -1 : 1) * r.shares[k - 1]),
+      // אחוז הפריפריה כתוב בקצה השמאלי (על האשכול החיצוני, 1). את אחוז המרכז לא כותבים: הוא 100% פחות זה
+      label: k === 1 ? {
+        show: true, position: "left", color: TEXT, fontWeight: "bold", fontSize: 15,
+        formatter: (p: { dataIndex: number }) => pct(periOf(rows[p.dataIndex])),
+      } : { show: false },
+    })),
   } as EChartsOption;
 }

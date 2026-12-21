@@ -35,7 +35,7 @@ export function referenceOption(shares: number[], examples: string[]): EChartsOp
     grid: { left: 60, right: 30, top: 25, bottom: 35, containLabel: true },
     xAxis: { ...xAxisBase("אשכול חברתי-כלכלי (1 נמוך, 10 גבוה) · מתחת: היישוב שקלט הכי הרבה עולים באשכול"), type: "category", nameGap: 44,
       data: CLUSTERS.map((k) => (examples[k - 1] ? `${k}\n{ex|${examples[k - 1]}}` : String(k))),
-      axisLabel: { color: TEXT, interval: 0, lineHeight: 16, rich: { ex: { fontSize: 10, color: TEXT_MUTED } } } },
+      axisLabel: { color: TEXT, interval: 0, lineHeight: 16, rich: { ex: { fontSize: 12, color: TEXT_MUTED } } } },
     yAxis: { ...yAxisBase(""), type: "value", show: false },
     series: [{
       type: "bar", barWidth: "60%", barMinHeight: 2, itemStyle: { color: POP },
@@ -66,15 +66,15 @@ export function gridOption(profiles: CountryProfile[], yMax: number, sel: Select
       subtext: embedRtl(`${formatNumber(p.n)} עולים`),
       right: b.right, top: b.top - 30, itemGap: 2,
       textStyle: { fontSize: 14, fontWeight: 600, color: TEXT },
-      subtextStyle: { fontSize: 11, color: TEXT_MUTED },
+      subtextStyle: { fontSize: 13, color: TEXT_MUTED },
     });
     grid.push({ left: b.left, right: b.right, top: b.top, height: b.height });
     const lastRow = Math.floor(i / columns) === nRows - 1;
     const xa = { type: "category", gridIndex: i, data: CLUSTERS.map(String), axisTick: { show: false },
-      axisLine: { lineStyle: { color: AXIS } }, axisLabel: { show: lastRow, color: TEXT, fontSize: 11 },
+      axisLine: { lineStyle: { color: AXIS } }, axisLabel: { show: lastRow, color: TEXT, fontSize: 13 },
       // שם הציר רק בשורה התחתונה, כדי לא לחזור עליו בכל גרף
       ...(lastRow ? { name: "אשכול חברתי-כלכלי (1 נמוך, 10 גבוה)", nameLocation: "middle", nameGap: 26,
-        nameTextStyle: { color: TEXT, fontSize: 12 } } : {}) };
+        nameTextStyle: { color: TEXT, fontSize: 14 } } : {}) };
     xAxis.push(xa, { ...xa, show: false }); // שני צירים: אחד לצל ואחד לעמודה הכחולה, כדי ששתיהן ימורכזו
     yAxis.push({ type: "value", gridIndex: i, min: 0, max: yMax, show: false });
 

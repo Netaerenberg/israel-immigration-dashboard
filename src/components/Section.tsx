@@ -1,5 +1,5 @@
 // סעיף בעמוד: השאלה שהתרשים עונה עליה, משפט הסבר, והתרשים עצמו.
-// בלי מסגרת: ההפרדה בין הסעיפים היא ברווח, כדי שהעמוד ייקרא ברצף.
+// כל סעיף בתוך מסגרת, כדי שיהיה ברור מה שייך לאיזה תרשים.
 import type { ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
 
@@ -13,7 +13,7 @@ interface SectionProps {
 
 export default function Section({ title, sub, action, children }: SectionProps) {
   return (
-    <Box component="section">
+    <Box component="section" sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: { xs: 2, md: 3 } }}>
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5, minHeight: 32 }}>
         <Typography variant="h2">{title}</Typography>
         {action}

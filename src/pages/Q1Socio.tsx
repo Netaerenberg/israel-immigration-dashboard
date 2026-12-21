@@ -18,6 +18,7 @@ import LegendSwatch from "../components/LegendSwatch";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
 import QuestionPage from "../components/QuestionPage";
+import { useYears } from "../hooks/useFilters";
 import Section from "../components/Section";
 import StatusMessage from "../components/StatusMessage";
 import { useIsPhone } from "../hooks/useIsPhone";
@@ -33,7 +34,7 @@ const QUESTION =
 
 export default function Q1Socio() {
   const population = usePopulationShares("socio_population.json");
-  const [years, setYears] = useState<number[]>([]); // ריק = כל השנים
+  const [years, setYears] = useYears(); // משותף לכל העמודים. ריק = כל השנים
   const [selected, setSelected] = useState<Selection | null>(null);
 
   const guide = (

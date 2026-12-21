@@ -48,7 +48,7 @@ export function timelineOption(all: number[], sel: number[], byRegion: Map<Regio
   const eventMark = {
     symbol: "none", silent: true,
     lineStyle: { type: "dashed" as const, color: TEXT, width: 1 },
-    label: { show: showEventNames, formatter: "{b}", color: TEXT, fontSize: 11, position: "end" as const },
+    label: { show: showEventNames, formatter: "{b}", color: TEXT, fontSize: 13, position: "end" as const },
     data: eventLines,
   };
   const dataBar = { type: "bar" as const, stack: "n", barWidth: "78%", barGap: "-100%" };
@@ -103,7 +103,7 @@ export function dumbbellOption(bells: Bell[], selected: string, nowLabel: string
   // גודל השינוי (בנקודות אחוז) כתוב מימין לעיגול הימני בכל שורה, כדי שלא יעלה על הקו או על שמות השורות
   const changeLabel = (b: Bell, show: boolean) => {
     const d = (b.now - b.prev) * 100;
-    return { show, position: "right" as const, distance: 9, fontSize: 11, fontWeight: "bold" as const,
+    return { show, position: "right" as const, distance: 9, fontSize: 13, fontWeight: "bold" as const,
       color: d >= 0 ? TEXT : TEXT_MUTED, opacity: dim(b) ? 0.3 : 1,
       formatter: formatSigned(d) };
   };
@@ -118,7 +118,7 @@ export function dumbbellOption(bells: Bell[], selected: string, nowLabel: string
       axisLabel: { color: TEXT, formatter: "{value}%" }, splitLine: { show: true, lineStyle: { color: GRID } } },
     yAxis: { ...yAxisBase(""), type: "category", data: names, inverse: true, splitLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: ((v: string) => (selected !== ALL && v !== selected ? AXIS : TEXT)) as never, fontSize: 13,
+      axisLabel: { color: ((v: string) => (selected !== ALL && v !== selected ? AXIS : TEXT)) as never, fontSize: 14,
         fontWeight: ((v: string) => (v === selected ? "bold" : "normal")) as never } },
     series: [
       {
