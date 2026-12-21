@@ -11,13 +11,13 @@
 //    הוא מספר עולים שונה מאוד. אחוזי העולים כתובים רק בשורת כלל העולים ובארץ שנבחרה, כדי לא להעמיס. היא מופרדת ברווח כי הסולם שלה שונה.
 // 3. תא מסומן בקווים אלכסוניים (לא יציב) רק כשגם מספר העולים בפועל וגם המספר הצפוי לפי
 //    האוכלוסייה נמוכים מ-30. כשאחד מהם גבוה, היחס או הפער מהצפוי מבוססים דיים.
-// 4. מתחת למפת החום: מפה של ישראל עם יישובי הקליטה של הארץ שנבחרה. כל יישוב במיקומו האמיתי, ושטח הסימון
-//    הוא מספר העולים. לחיצה על תא במפת החום מדגישה את יישובי האשכול שלו בירוק, אותו ירוק כמו מסגרת התא,
-//    ושאר היישובים באפור בהיר. המפה החליפה תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (נקודות על ציר מספרי),
-//    ומוסיפה את מה שאין במפת החום: אילו יישובים, כמה עולים בכל אחד, ואיפה בארץ (פריפריה בצפון או בדרום).
+// 4. מתחת למפת החום: מפת שטחים (treemap) של יישובי הקליטה של הארץ שנבחרה. כל מלבן הוא יישוב ושטחו הוא
+//    מספר העולים, והמלבנים מקובצים לבלוק לכל אשכול, לפי הסדר 1-10 כמו העמודות של מפת החום.
+//    לחיצה על תא במפת החום צובעת את הבלוק של האשכול בירוק, אותו ירוק כמו מסגרת התא, ושאר הבלוקים בהירים.
+//    לחיצה על יישוב במפת השטחים בוחרת את התא שלו במפת החום (קישור בשני הכיוונים).
+//    מפת השטחים החליפה תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (נקודות על ציר מספרי). שטח פחות מדויק
+//    מאורך להשוואה, אבל המשימה כאן היא לזהות אילו יישובים מרכיבים כל אשכול, וכל מלבן מציג גם את המספר עצמו.
 import { useMemo, useState } from "react";
-import { Box, Button } from "@mui/material";
-import type { EChartsType } from "echarts";
 import Chart from "../components/Chart";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
@@ -30,7 +30,7 @@ import { usePopulationShares } from "../lib/data";
 import { formatNumber, formatYears } from "../lib/format";
 import type { Oleh, PopulationShares } from "../lib/types";
 import { ALL, MIN_N, buildCells, type Cell, type Selection } from "./q2/data";
-import { mapOption, useRegionMap, type MapView } from "./q2/map";
+import { treemapHeight, treemapOption } from "./q2/treemap";
 import { heatmapHeight, heatmapOption } from "./q2/options";
 
 const QUESTION =
@@ -46,7 +46,7 @@ export default function Q2Periphery() {
       steps={[
         <><strong>בוחרים שנים</strong>, מין וגיל בפאנל הסינון.</>,
         <><strong>קוראים את הצבע:</strong> כחול = יותר עולים מהצפוי, כתום = פחות.</>,
-        <><strong>לוחצים על תא</strong> כדי לראות במפה את יישובי האשכול.</>,
+        <><strong>לוחצים על תא</strong> כדי לראות למטה את יישובי האשכול.</>,
       ]}
       notes={[
         { title: "פי 2 מהצפוי", text: "חלקם של עולי הארץ באשכול כפול מחלקו באוכלוסייה." },
@@ -101,27 +101,22 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
   const cluster = emptyPick ? null : picked;
 
   const heatmap = useMemo(() => heatmapOption(countries, cells, country, cluster, isPhone), [countries, cells, country, cluster, isPhone]);
-  const mapReady = useRegionMap();
-  const [view, setView] = useState<MapView | null>(null); // null = כל הארץ
-  const map = useMemo(() => mapOption(known, country, cluster, view), [known, country, cluster, view]);
-  // אחרי זום או גרירה שומרים את המצב, כדי שהציור הבא (למשל אחרי לחיצה על תא) ימשיך מאותה תצוגה
-  const onRoam = (_: unknown, chart?: EChartsType) => {
-    const geo = (chart?.getOption() as { geo?: { zoom: number; center: number[] }[] } | undefined)?.geo?.[0];
-    if (geo?.center) setView({ zoom: geo.zoom, center: geo.center });
+  const treemap = useMemo(() => treemapOption(known, country, cluster), [known, country, cluster]);
+  // הקישור עובד בשני הכיוונים: לחיצה על יישוב או על בלוק במפת השטחים בוחרת את התא המתאים במפת החום
+  const onTreemapClick = (p: unknown) => {
+    const k = (p as { data?: { k?: number } }).data?.k;
+    if (k) onSelect({ country, cluster: k });
   };
-  const resetView = (
-    <Button size="small" onClick={() => setView(null)} disabled={view === null}>הצגת כל הארץ</Button>
-  );
 
   const onCellClick = (p: unknown) => {
     const cell = (p as { data?: { cell?: Cell } }).data?.cell; // אין cell בשורת האוכלוסייה, והיא לא ניתנת לבחירה
     if (cell) onSelect({ country: cell.country, cluster: cell.cluster });
   };
 
-  const mapTitle = cluster !== null ? `יישובי הקליטה של עולי ${country}: אשכול ${cluster} מודגש` : `יישובי הקליטה של עולי ${country}`;
-  const mapCaption = emptyPick
+  const treemapTitle = `לאילו יישובים הגיעו עולי ${country}${cluster !== null ? `: אשכול ${cluster} מודגש` : ""}`;
+  const treemapCaption = emptyPick
     ? `אין לעולי ${country} יישובים באשכול ${picked} בסינון הזה.`
-    : cluster !== null ? "ירוק: יישובי התא שנבחר במפת החום. גודל העיגול: מספר העולים. אפשר להתקרב בגלגלת ולגרור." : "גודל העיגול: מספר העולים. לחצו על תא במפת החום כדי להדגיש אשכול. אפשר להתקרב בגלגלת ולגרור.";
+    : "כל מלבן הוא יישוב, ושטחו הוא מספר העולים. ירוק: האשכול שנבחר במפת החום. לחיצה על יישוב בוחרת את האשכול שלו.";
 
   if (known.length === 0) return <StatusMessage>אין עולים עם אשכול ידוע בסינון הנוכחי.</StatusMessage>;
 
@@ -132,14 +127,11 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
           option={heatmap}
           height={heatmapHeight(countries.length)}
           onEvents={{ click: onCellClick }}
-          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על תא מסמנת אותו בירוק, ואת היישובים שלו במפה.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
+          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על תא מסמנת אותו בירוק, ואת היישובים שלו למטה.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
         />
       </Section>
-      <Section title={`${mapTitle} (${yearsLabel})`} action={resetView}>
-        {/* רוחב צר: ישראל ארוכה וצרה, ובמסגרת רחבה המפה הייתה נמתחת */}
-        <Box sx={{ maxWidth: 560, mx: "auto" }}>
-          {mapReady ? <Chart option={map} height={720} caption={mapCaption} onEvents={{ georoam: onRoam }} /> : <ContentSkeleton />}
-        </Box>
+      <Section title={`${treemapTitle} (${yearsLabel})`}>
+        <Chart option={treemap} height={treemapHeight} caption={treemapCaption} onEvents={{ click: onTreemapClick }} />
       </Section>
     </>
   );
