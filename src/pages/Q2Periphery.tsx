@@ -11,12 +11,12 @@
 //    הוא מספר עולים שונה מאוד. אחוזי העולים כתובים רק בשורת כלל העולים ובארץ שנבחרה, כדי לא להעמיס. היא מופרדת ברווח כי הסולם שלה שונה.
 // 3. תא מסומן בקווים אלכסוניים (לא יציב) רק כשגם מספר העולים בפועל וגם המספר הצפוי לפי
 //    האוכלוסייה נמוכים מ-30. כשאחד מהם גבוה, היחס או הפער מהצפוי מבוססים דיים.
-// 4. מתחת למפה: איזה אחוז מהעולים מכל ארץ נקלט בפריפריה. עמודות מוערמות של 10 האשכולות, מיושרות
-//    על הגבול בין פריפריה למרכז (Change alignment): הפריפריה שמאלה מהקו והמרכז ימינה, ממוינות לפי אחוז הפריפריה.
-//    הגבול נבחר בכפתורים (1-2 עד 1-5) והעמודות מתיישרות מחדש. לחיצה על עמודה בוחרת את הארץ גם במפת החום.
-//    הגרף החליף תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (בלי נקודות על ציר מספרי).
+// 4. מתחת למפת החום: מפה של ישראל עם יישובי הקליטה של הארץ שנבחרה. כל יישוב במיקומו האמיתי, ושטח הסימון
+//    הוא מספר העולים. לחיצה על תא במפת החום מדגישה את יישובי האשכול שלו בצבע כהה (כמו מסגרת התא),
+//    ושאר היישובים באפור. המפה החליפה תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (נקודות על ציר מספרי),
+//    ומוסיפה את מה שאין במפת החום: אילו יישובים, כמה עולים בכל אחד, ואיפה בארץ (פריפריה בצפון או בדרום).
 import { useMemo, useState } from "react";
-import { ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { Box } from "@mui/material";
 import Chart from "../components/Chart";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
@@ -29,7 +29,8 @@ import { usePopulationShares } from "../lib/data";
 import { formatNumber, formatYears } from "../lib/format";
 import type { Oleh, PopulationShares } from "../lib/types";
 import { ALL, MIN_N, buildCells, type Cell, type Selection } from "./q2/data";
-import { heatmapHeight, heatmapOption, peripheryHeight, peripheryOption, type PeriRow } from "./q2/options";
+import { mapOption, useRegionMap } from "./q2/map";
+import { heatmapHeight, heatmapOption } from "./q2/options";
 
 const QUESTION =
   "לאילו אשכולות פריפריאליות שייכים יישובי הקליטה של עולים מארצות מוצא שונות, ביחס להתפלגות כלל האוכלוסייה?";
@@ -44,7 +45,7 @@ export default function Q2Periphery() {
       steps={[
         <><strong>בוחרים שנים</strong>, מין וגיל בפאנל הסינון.</>,
         <><strong>קוראים את הצבע:</strong> כחול = יותר עולים מהצפוי, כתום = פחות.</>,
-        <><strong>למטה:</strong> איזה אחוז מהעולים נקלט בפריפריה. אפשר לשנות אילו אשכולות נחשבים פריפריה.</>,
+        <><strong>לוחצים על תא</strong> כדי לראות במפה את יישובי האשכול.</>,
       ]}
       notes={[
         { title: "פי 2 מהצפוי", text: "חלקם של עולי הארץ באשכול כפול מחלקו באוכלוסייה." },
@@ -98,50 +99,19 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     picked !== null && !known.some((r) => (country === ALL || r.country === country) && r.peri === picked);
   const cluster = emptyPick ? null : picked;
 
-  const [boundary, setBoundary] = useState(4); // הפריפריה = אשכולות 1 עד boundary, משותף לשני הגרפים
-  const heatmap = useMemo(
-    () => heatmapOption(countries, cells, country, cluster, isPhone, boundary),
-    [countries, cells, country, cluster, isPhone, boundary],
-  );
-  const periRows = useMemo(() => {
-    const byCountry = new Map<string, PeriRow>();
-    for (const c of cells) {
-      let r = byCountry.get(c.country);
-      if (!r) byCountry.set(c.country, (r = { name: c.country, shares: [], total: 0, reference: c.country === ALL }));
-      r.shares[c.cluster - 1] = c.share;
-      r.total! += c.n;
-    }
-    const popRow: PeriRow = { name: "תושבי ישראל", shares: cells.filter((c) => c.country === ALL).map((c) => c.pop), reference: true };
-    const peri = (r: PeriRow) => r.shares.slice(0, boundary).reduce((a, b) => a + b, 0);
-    const countryRows = countries.slice(1).map((c) => byCountry.get(c)!).sort((a, b) => peri(b) - peri(a));
-    return [popRow, byCountry.get(ALL)!, ...countryRows];
-  }, [cells, countries, boundary]);
-  const periphery = useMemo(() => peripheryOption(periRows, boundary, country, isPhone), [periRows, boundary, country, isPhone]);
+  const heatmap = useMemo(() => heatmapOption(countries, cells, country, cluster, isPhone), [countries, cells, country, cluster, isPhone]);
+  const mapReady = useRegionMap();
+  const map = useMemo(() => mapOption(known, country, cluster), [known, country, cluster]);
 
   const onCellClick = (p: unknown) => {
     const cell = (p as { data?: { cell?: Cell } }).data?.cell; // אין cell בשורת האוכלוסייה, והיא לא ניתנת לבחירה
     if (cell) onSelect({ country: cell.country, cluster: cell.cluster });
   };
-  // משפט שמראה את החיבור בין הגרפים: האחוזים של הארץ במפת החום, אשכול אחר אשכול, והסכום שלהם בגרף שמתחת
-  const selRow = periRows.find((r) => r.name === country);
-  const sumSentence = selRow
-    ? `${country}: ${selRow.shares.slice(0, boundary).map((v) => (v > 0 && v < 0.001 ? "פחות מ-0.1%" : `${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%`)).join(" + ")} ` +
-      `(אשכולות 1-${boundary} במפת החום) = ${Math.round(selRow.shares.slice(0, boundary).reduce((a, b) => a + b, 0) * 100)}% בפריפריה`
-    : undefined;
 
-  const onBarClick = (p: unknown) => {
-    const row = periRows[(p as { dataIndex: number }).dataIndex];
-    if (row && row.name !== "תושבי ישראל") onSelect({ country: row.name, cluster: null });
-  };
-
-  const boundaryPicker = (
-    <ToggleButtonGroup
-      exclusive size="small" color="primary" aria-label="אילו אשכולות הם פריפריה" value={boundary}
-      onChange={(_, v: number | null) => v && setBoundary(v)}
-    >
-      {[2, 3, 4, 5].map((b) => <ToggleButton key={b} value={b}>אשכולות 1-{b}</ToggleButton>)}
-    </ToggleButtonGroup>
-  );
+  const mapTitle = cluster !== null ? `יישובי הקליטה של עולי ${country}: אשכול ${cluster} מודגש` : `יישובי הקליטה של עולי ${country}`;
+  const mapCaption = emptyPick
+    ? `אין לעולי ${country} יישובים באשכול ${picked} בסינון הזה.`
+    : cluster !== null ? "כהה: יישובי האשכול שנבחר. גודל העיגול: מספר העולים." : "גודל העיגול: מספר העולים. לחצו על תא במפת החום כדי להדגיש אשכול.";
 
   if (known.length === 0) return <StatusMessage>אין עולים עם אשכול ידוע בסינון הנוכחי.</StatusMessage>;
 
@@ -152,14 +122,14 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
           option={heatmap}
           height={heatmapHeight(countries.length)}
           onEvents={{ click: onCellClick }}
-          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. מסגרת סגולה: אשכולות הפריפריה.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
+          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על תא מדגישה את היישובים שלו במפה.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
         />
       </Section>
-      <Section title={`איזה אחוז מהעולים נקלט בפריפריה (${yearsLabel})`} sub={sumSentence} action={boundaryPicker}>
-        <Chart
-          option={periphery} height={peripheryHeight(periRows.length)} onEvents={{ click: onBarClick }}
-          caption="החלק הסגול = סכום התאים במסגרת הסגולה במפת החום. לחיצה על ארץ בוחרת אותה בשני הגרפים."
-        />
+      <Section title={`${mapTitle} (${yearsLabel})`}>
+        {/* רוחב צר: ישראל ארוכה וצרה, ובמסגרת רחבה המפה הייתה נמתחת */}
+        <Box sx={{ maxWidth: 560, mx: "auto" }}>
+          {mapReady ? <Chart option={map} height={720} caption={mapCaption} /> : <ContentSkeleton />}
+        </Box>
       </Section>
     </>
   );

@@ -9,6 +9,8 @@ export interface Town {
   district: string | null;
   peri: Record<string, IndexEntry>; // מפתח: שנת המדד ("2015", "2020")
   socio: Record<string, IndexEntry>; // מפתח: שנת המדד ("2015", "2017", "2019", "2021")
+  lat: number | null; // קו רוחב (WGS84); null = יישוב שלא נמצא בקובץ היישובים של הלמ"ס
+  lon: number | null; // קו אורך
 }
 
 /** public/data/countries.json: טבלת ממד, רשומה לכל ארץ מוצא (מהשכיחה לנדירה). */
@@ -48,6 +50,8 @@ export interface Oleh {
   periIndex: number; // שנת מדד הפריפריאליות שלפיה נקבע האשכול (לפי שנת העלייה)
   socio: number | null; // אשכול חברתי-כלכלי 1-10
   socioValue: number | null; // הערך הרציף של המדד החברתי-כלכלי
+  lat: number | null; // מיקום יישוב הקליטה (למפה של שאלה 2)
+  lon: number | null;
   socioIndex: number; // שנת המדד החברתי-כלכלי שלפיה נקבע האשכול
 }
 
