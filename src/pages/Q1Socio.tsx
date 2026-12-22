@@ -12,7 +12,7 @@
 // 5. לחיצה על עמודה: האשכול מודגש בכל הגרפים (brushing), ומתחת מוצגים יישובי הקליטה של הארץ
 //    באותו אשכול (linking). לחיצה נוספת מבטלת.
 import { useMemo, useState } from "react";
-import { Box, Stack } from "@mui/material";
+import { Box, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import Chart from "../components/Chart";
 import LegendSwatch from "../components/LegendSwatch";
 import PageGuide from "../components/PageGuide";
@@ -73,8 +73,19 @@ interface Q1ChartsProps {
   onSelect: (s: Selection | null) => void;
 }
 
+// אפשרויות להצגת האחוזים מעל העמודות הכחולות (לבחירת המשתמש, מעל הגרפים ולא בפאנל הסינון המשותף)
+const LABEL_MODES = [
+  { key: "none", label: "ללא", min: null },
+  { key: "10", label: "מעל 10%", min: 0.1 },
+  { key: "5", label: "מעל 5%", min: 0.05 },
+  { key: "all", label: "הכל", min: 0 },
+] as const;
+type LabelMode = (typeof LABEL_MODES)[number]["key"];
+
 function Q1Charts({ rows, population, selected, onSelect }: Q1ChartsProps) {
   const columns = useIsPhone() ? 1 : 2;
+  const [labelMode, setLabelMode] = useState<LabelMode>("10"); // ברירת מחדל: מעל 10%, כדי לא להעמיס
+  const labelMin = LABEL_MODES.find((m) => m.key === labelMode)!.min;
   const known = useMemo(() => rows.filter((r) => r.socio !== null), [rows]);
   const missing = rows.length - known.length;
   const profiles = useMemo(() => buildProfiles(known, population), [known, population]);
@@ -92,8 +103,8 @@ function Q1Charts({ rows, population, selected, onSelect }: Q1ChartsProps) {
   );
   const refOpt = useMemo(() => referenceOption(shares, exampleTowns(known)), [shares, known]);
   const gridOpt = useMemo(
-    () => gridOption(profiles, yMax, sel, userSel !== null, columns),
-    [profiles, yMax, sel, userSel, columns],
+    () => gridOption(profiles, yMax, sel, userSel !== null, columns, labelMin),
+    [profiles, yMax, sel, userSel, columns, labelMin],
   );
   const towns = useMemo(() => (sel ? townCounts(known, sel) : []), [known, sel]);
   const townsOpt = useMemo(() => (sel ? townsOption(towns.slice(0, TOP_TOWNS), sel.country) : null), [towns, sel]);
@@ -129,6 +140,21 @@ function Q1Charts({ rows, population, selected, onSelect }: Q1ChartsProps) {
         sub={`${TOP_COUNTRIES} הארצות שמהן הגיעו הכי הרבה עולים בשנים שנבחרו, מהגדולה לקטנה.`}
       >
         <Stack spacing={1.5}>
+          <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1.25 }}>
+            <Typography component="span" sx={{ fontWeight: 700 }}>הצגת אחוזים מעל העמודות:</Typography>
+            <ToggleButtonGroup
+              exclusive size="small" color="primary" value={labelMode}
+              onChange={(_, v: LabelMode | null) => v && setLabelMode(v)}
+              aria-label="הצגת אחוזים מעל העמודות"
+            >
+              {LABEL_MODES.map((m) => <ToggleButton key={m.key} value={m.key}>{m.label}</ToggleButton>)}
+            </ToggleButtonGroup>
+            {labelMode === "all" && (
+              <Typography component="span" sx={{ color: "text.secondary", fontSize: "0.9rem" }}>
+                עמודה בלי מספר = 0% (אין עולים מהארץ באשכול). "1&gt;" = פחות מ-1%.
+              </Typography>
+            )}
+          </Box>
           <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 2.5, rowGap: 1 }}>
             <LegendSwatch colors={[POP]} width={22}>כלל האוכלוסייה</LegendSwatch>
             <LegendSwatch colors={[OLIM]} width={9}>עולי הארץ (המספר מעל העמודה: אחוז מעולי הארץ)</LegendSwatch>
