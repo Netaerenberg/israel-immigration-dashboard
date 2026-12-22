@@ -333,7 +333,7 @@ function Reliability({ accOpt, impOpt }: { accOpt: ReturnType<typeof accuracyOpt
       sub="המחשבון מראה לאן הגיעו אנשים עם פרופיל כמו שלך, על מנת לאפשר למשתמש להבין היכן סביר שייקלט במסגרת עלייתו ארצה."
     >
       <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { lg: "minmax(0, 1.3fr) minmax(0, 1fr)" }, alignItems: "start" }}>
-        <Chart option={accOpt} title="אחוז ביצועי הצלחות המודלים שנבדקו" height={320} caption="" />
+        <Chart option={accOpt} title="אחוז ביצועי הצלחות המודלים שנבדקו" height={320} caption="אחוז הניחושים הנכונים של המודל, לעומת שני ניחושים פשוטים." />
         <Chart option={impOpt} title="מה משפיע על החיזוי?" height={220} caption="בכמה יורד דיוק המודל כאשר מסתירים ממנו מאפיין אחד." />
       </Box>
       <Stack spacing={1.5} sx={{ mt: 3, maxWidth: "85ch" }}>

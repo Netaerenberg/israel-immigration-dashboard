@@ -153,7 +153,7 @@ export function mapOption(points: MapPoint[], mode: MapMode, _isPhone: boolean, 
     }, {
       // ריחוף על גוון: היישובים בגוון הזה מוגדלים, עם מסגרת כהה, מעל שאר הנקודות המעומעמות
       type: "scatter", coordinateSystem: "geo", symbolSize: 15, z: 3,
-      itemStyle: { borderColor: "#1F2933", borderWidth: 2, shadowBlur: 6, shadowColor: "rgba(0,0,0,0.35)" },
+      itemStyle: { borderColor: "#1F2933", borderWidth: 2 },
       data: lifted.map((p) => ({ value: [p.lonlat[0], p.lonlat[1], value(p)], p })),
     }, {
       // היישוב שנלחץ בתרשים היישובים: נקודה גדולה מעל הנקודה הרגילה, עם שם היישוב לידה (קישור בין התרשימים)
