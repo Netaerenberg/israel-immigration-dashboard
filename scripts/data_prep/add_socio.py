@@ -23,11 +23,14 @@ INDEXES = {
            (CBS + "socio2019_rc_localities.xlsx", 10, 6, 10, 12)],
     2021: [(CBS + "socio2021_t02_authorities.xlsx", 6, 2, 5, 7),
            (CBS + "socio2021_t07_rc_localities.xlsx", 9, 6, 10, 12)],
+    # נוסף בדצמבר 2026 (פרסום 21/12/2026). העדכון בפועל: add_socio_2023.py
+    2023: [(CBS + "socio2023_a2_authorities.xlsx", 13, 2, 4, 7),
+           (CBS + "socio2023_b_rc_localities.xlsx", 13, 7, 11, 14)],
 }
 # שנת עלייה -> שנת מדד
 YEAR_TO_INDEX = {2015: 2015, 2016: 2015, 2017: 2017, 2018: 2017,
                  2019: 2019, 2020: 2019, 2021: 2021, 2022: 2021,
-                 2023: 2021, 2024: 2021, 2025: 2021}
+                 2023: 2023, 2024: 2023, 2025: 2023}
 
 
 def read_table(path, first, name_col, value_col, cluster_col):
