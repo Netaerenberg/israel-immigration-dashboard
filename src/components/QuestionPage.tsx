@@ -39,8 +39,8 @@ export default function QuestionPage({ title, question, children, years, onYears
   const ready = olim.data && meta.data && filters;
 
   return (
-    // row-reverse: הפאנל ראשון בסדר הקריאה והמקלדת, ומוצג בצד שמאל, ליד התרשימים
-    <Box sx={{ display: "flex", flexDirection: "row-reverse", alignItems: "flex-start", gap: { md: 3, lg: 5 } }}>
+    // הפאנל ראשון בסדר הקריאה והמקלדת, ומוצג בצד ימין (תחילת השורה בעברית)
+    <Box sx={{ display: "flex", alignItems: "flex-start", gap: { md: 3, lg: 4 } }}>
       {ready && (
         <Filters
           meta={meta.data!} genders={genders} value={filters} onChange={setFilters}

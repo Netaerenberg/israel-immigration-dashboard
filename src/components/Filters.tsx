@@ -1,5 +1,5 @@
-// פאנל הסינון, זהה בכל עמודי השאלות: שנת עלייה, מין וגיל.
-// במסך רחב: פאנל בצד שנשאר במקומו בזמן הגלילה. במסך צר: כפתור צף בתחתית המסך שפותח מגירה.
+// פאנל הסינון, זהה בכל עמודי השאלות: שנת עלייה, מין וגיל. הבחירה משותפת לכל העמודים.
+// במסך רחב: פאנל צר בצד ימין שנשאר במקומו בזמן הגלילה. במסך צר: כפתור צף בתחתית המסך שפותח מגירה.
 // כך אפשר לשנות מסנן מכל מקום בעמוד ולראות מיד את ההשפעה על התרשים.
 import { useId, useState, type ReactNode } from "react";
 import {
@@ -13,8 +13,8 @@ import { formatNumber } from "../lib/format";
 import type { FilterState, Meta } from "../lib/types";
 import YearFilter from "./YearFilter";
 
-const PANEL_WIDTH = { md: 248, lg: 272 };
-const PANEL_TOP = 16; // המרחק מראש החלון, זהה לזה של פס הניווט
+const PANEL_WIDTH = { md: 216, lg: 232 };
+const PANEL_TOP = 96; // מתחת לסרגל הניווט העליון
 
 /** כותרת ותוכן של מסנן אחד. */
 export function FilterSection({ title, children }: { title: string; children: ReactNode }) {
@@ -97,7 +97,7 @@ export default function Filters({ meta, genders, value, onChange, onReset, isDef
   const set = (patch: Partial<FilterState>) => onChange({ ...value, ...patch });
 
   const controls = (
-    <Stack spacing={3}>
+    <Stack spacing={2.5}>
       <YearFilter value={years} onChange={onYears} />
       <FilterSection title="מין">
         <ToggleButtonGroup
@@ -113,14 +113,13 @@ export default function Filters({ meta, genders, value, onChange, onReset, isDef
         formatThumb={(a) => (a === lastAge ? `${a} ומעלה` : `${a}-${a + meta.ageBand - 1}`)}
         onCommit={(ages) => set({ ages })}
       />
-      {!isDefault && (
-        <Button
-          size="small" startIcon={<RestartAltRounded />} onClick={onReset} sx={{ alignSelf: "flex-start" }}
-          aria-label="איפוס שנים, מין וגיל"
-        >
-          איפוס
-        </Button>
-      )}
+      {/* תמיד באותו מקום, כדי ששום דבר בפאנל לא יזוז כשמבטלים בחירה. בברירת המחדל הכפתור מושבת. */}
+      <Button
+        variant="outlined" size="small" startIcon={<RestartAltRounded />} onClick={onReset} disabled={isDefault}
+        sx={{ alignSelf: "stretch" }} aria-label="איפוס שנים, מין וגיל"
+      >
+        איפוס
+      </Button>
     </Stack>
   );
 
@@ -138,7 +137,7 @@ export default function Filters({ meta, genders, value, onChange, onReset, isDef
       <Stack
         component="aside" aria-label="סינון" spacing={2.5}
         sx={{
-          width: PANEL_WIDTH, flexShrink: 0, p: 2.5, borderRadius: 2, bgcolor: "grey.50",
+          width: PANEL_WIDTH, flexShrink: 0, p: 2, borderRadius: 2, bgcolor: "grey.50", border: 1, borderColor: "divider",
           position: "sticky", top: PANEL_TOP, maxHeight: `calc(100vh - ${2 * PANEL_TOP}px)`, overflowY: "auto", scrollbarWidth: "thin",
         }}
       >

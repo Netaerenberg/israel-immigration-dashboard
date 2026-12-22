@@ -29,11 +29,13 @@ export const muiTheme = createTheme({
   typography: {
     fontFamily: FONT,
     h1: { fontSize: "clamp(1.6rem, 1.2rem + 1.5vw, 2.15rem)", fontWeight: 800, lineHeight: 1.2, letterSpacing: "-0.01em" },
-    h2: { fontSize: "1.25rem", fontWeight: 700, lineHeight: 1.35 },
-    h3: { fontSize: "1rem", fontWeight: 600, lineHeight: 1.4 },
-    subtitle2: { fontSize: "0.8rem", fontWeight: 600 },
-    body1: { lineHeight: 1.65 },
-    body2: { fontSize: "0.9rem", lineHeight: 1.6 },
+    // גופן גדול בכל האתר, לפי הערת המרצה: טקסט רגיל 17px ולא פחות מ-15px בשום מקום
+    h2: { fontSize: "1.45rem", fontWeight: 700, lineHeight: 1.35 },
+    h3: { fontSize: "1.15rem", fontWeight: 600, lineHeight: 1.4 },
+    subtitle2: { fontSize: "1rem", fontWeight: 600 },
+    body1: { fontSize: "1.08rem", lineHeight: 1.65 },
+    body2: { fontSize: "1rem", lineHeight: 1.6 },
+    caption: { fontSize: "0.95rem" },
     button: { textTransform: "none", fontWeight: 600 },
   },
   components: {
@@ -50,40 +52,40 @@ export const muiTheme = createTheme({
       },
     },
     MuiButton: {
-      defaultProps: { disableElevation: true },
-      styleOverrides: { root: { borderRadius: PILL } },
+      // כל כפתור ממוסגר, גם כפתור טקסט
+      defaultProps: { disableElevation: true, variant: "outlined" },
+      styleOverrides: { root: { borderRadius: PILL, fontSize: "1rem" } },
     },
-    // בורר רך: מסילה אפורה, והבחירה היא כתם לבן מעוגל בלי קווי הפרדה
+    // בורר: כל אפשרות במסגרת משלה, והבחירה מלאה בצבע
     MuiToggleButtonGroup: {
       styleOverrides: {
         root: ({ theme }) => ({
-          padding: 3,
-          gap: 2,
-          borderRadius: 18,
-          backgroundColor: alpha(theme.palette.text.primary, 0.07),
-          "&& .MuiToggleButton-root.MuiToggleButtonGroup-grouped": { margin: 0, border: 0, borderRadius: 15 },
+          gap: 6,
+          "&& .MuiToggleButton-root.MuiToggleButtonGroup-grouped": {
+            margin: 0, border: `1px solid ${alpha(theme.palette.text.primary, 0.3)}`, borderRadius: 10,
+          },
         }),
       },
     },
     MuiToggleButton: {
       styleOverrides: {
         root: ({ theme }) => ({
-          padding: "5px 10px",
+          padding: "6px 10px",
           lineHeight: 1.3,
-          fontSize: "0.875rem",
+          fontSize: "1rem",
           fontWeight: 500,
           color: theme.palette.text.primary,
           "&.Mui-selected, &.Mui-selected:hover": {
             fontWeight: 700,
-            backgroundColor: theme.palette.background.paper,
-            boxShadow: `0 1px 3px ${alpha(theme.palette.text.primary, 0.18)}`,
+            color: theme.palette.primary.contrastText,
+            backgroundColor: theme.palette.primary.main,
           },
         }),
       },
     },
     MuiChip: { styleOverrides: { root: { fontWeight: 600 } } },
     MuiAlert: { styleOverrides: { root: { borderRadius: 12, alignItems: "center" } } },
-    MuiTooltip: { defaultProps: { arrow: true }, styleOverrides: { tooltip: { fontSize: "0.8rem" } } },
+    MuiTooltip: { defaultProps: { arrow: true }, styleOverrides: { tooltip: { fontSize: "0.95rem" } } },
   },
 });
 

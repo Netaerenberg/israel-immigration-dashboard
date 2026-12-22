@@ -59,9 +59,9 @@ export function topNWithOther(counts: Map<string, number>, n = 6): { keep: Set<s
 
 const axisCommon = {
   nameLocation: "middle" as const,
-  nameTextStyle: { color: TEXT, fontSize: 13 },
+  nameTextStyle: { color: TEXT, fontSize: 15 },
   axisLine: { lineStyle: { color: AXIS } },
-  axisLabel: { color: TEXT },
+  axisLabel: { color: TEXT, fontSize: 14 },
 };
 
 /** עיצוב ציר X: שם הציר (עם יחידה), בלי קווי רשת. מוסיפים type ו-data בעמוד. */
@@ -83,11 +83,11 @@ export const yAxisBase = (name: string) => ({
 export function baseOption(title = ""): EChartsOption {
   return {
     backgroundColor: "#FFFFFF",
-    textStyle: { fontFamily: FONT, color: TEXT },
+    textStyle: { fontFamily: FONT, color: TEXT, fontSize: 14 },
     color: CATEGORICAL,
-    title: { text: title, right: 10, top: 5, textStyle: { fontSize: 17, fontWeight: 600, color: TEXT } },
-    legend: { bottom: 0, right: 10, textStyle: { color: TEXT } },
-    tooltip: { textStyle: { fontFamily: FONT }, confine: true },
+    title: { text: title, right: 10, top: 5, textStyle: { fontSize: 19, fontWeight: 600, color: TEXT } },
+    legend: { bottom: 0, right: 10, textStyle: { color: TEXT, fontSize: 14 } },
+    tooltip: { textStyle: { fontFamily: FONT, fontSize: 15 }, confine: true },
     grid: { left: 70, right: 30, top: 60, bottom: 80, containLabel: true },
   };
 }
@@ -98,7 +98,7 @@ export function eventMarkLine(events: { label: string; year: number; month: numb
     symbol: "none",
     silent: true,
     lineStyle: { type: "dashed" as const, color: "#7B8794", width: 1 },
-    label: { formatter: "{b}", color: TEXT_MUTED, fontSize: 11 },
+    label: { formatter: "{b}", color: TEXT_MUTED, fontSize: 13 },
     data: events.map((e) => ({ name: e.label, xAxis: e.year + (e.month - 1) / 12 })),
   };
 }

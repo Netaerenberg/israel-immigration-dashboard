@@ -21,6 +21,7 @@ import Chart from "../components/Chart";
 import LegendSwatch from "../components/LegendSwatch";
 import PageGuide from "../components/PageGuide";
 import QuestionPage from "../components/QuestionPage";
+import { useYears } from "../hooks/useFilters";
 import Section from "../components/Section";
 import StatCard from "../components/StatCard";
 import StatusMessage from "../components/StatusMessage";
@@ -50,9 +51,9 @@ const inRange = (r: Oleh, [first, last]: Range) => {
 
 export default function Q3Trends() {
   // פאנל הסינון זהה לשאר העמודים. כאן השנים שנבחרו קובעות את חלון הזמן של ציר הזמן ושל האירועים.
-  const [years, setYears] = useState<number[]>([]); // ריק = כל השנים
+  const [years, setYears] = useYears(); // משותף לכל העמודים. ריק = כל השנים
   const win = useMemo(() => windowOf(years), [years]);
-  const [range, setRange] = useState<Range>(() => defaultRange(windowOf([])));
+  const [range, setRange] = useState<Range>(() => defaultRange(windowOf(years)));
   const [unit, setUnit] = useState<Unit>("country");
   const [selected, setSelected] = useState<string>(ALL);
 

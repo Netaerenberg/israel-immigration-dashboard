@@ -22,6 +22,7 @@ import Chart from "../components/Chart";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
 import QuestionPage from "../components/QuestionPage";
+import { useYears } from "../hooks/useFilters";
 import Section from "../components/Section";
 import StatusMessage from "../components/StatusMessage";
 import { useIsPhone } from "../hooks/useIsPhone";
@@ -37,7 +38,7 @@ const QUESTION =
 
 export default function Q2Periphery() {
   const population = usePopulationShares("peri_population.json");
-  const [years, setYears] = useState<number[]>([]); // ריק = כל השנים
+  const [years, setYears] = useYears(); // משותף לכל העמודים. ריק = כל השנים
   const [selected, setSelected] = useState<Selection | null>(null);
 
   const guide = (

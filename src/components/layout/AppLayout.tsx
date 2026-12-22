@@ -1,8 +1,11 @@
-// המסגרת של האתר: פס ניווט צר בצד במסך רחב, סרגל עליון ומגירה במסך צר, ואזור התוכן.
+// המסגרת של האתר: סרגל ניווט עליון עם כל העמודים, ואזור התוכן.
+// במסך צר הסרגל מציג כפתור תפריט שפותח מגירה עם אותה רשימה.
+// כאן נשמר גם מצב פאנל הסינון (FilterProvider), כדי שהבחירה תישאר במעבר בין העמודים.
 import { Suspense, useEffect, useRef, useState } from "react";
-import { AppBar, Box, Button, Drawer, IconButton, Toolbar, Typography } from "@mui/material";
+import { AppBar, Box, Button, ButtonBase, Drawer, IconButton, Toolbar, Typography } from "@mui/material";
 import MenuRounded from "@mui/icons-material/MenuRounded";
-import { Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { FilterProvider } from "../../hooks/useFilters";
 import { SITE } from "../../lib/constants";
 import { PAGES } from "../../lib/pages";
 import ErrorBoundary from "../ErrorBoundary";
@@ -10,8 +13,37 @@ import PageSkeleton from "../PageSkeleton";
 import SideNav from "./SideNav";
 
 const DRAWER_WIDTH = 260;
-const RAIL_WIDTH = 100;
 const CONTENT_MAX_WIDTH = 1400;
+
+/** הניווט במסך רחב: סרגל אחד במסגרת, מחולק לחלקים שווים בקווי הפרדה. העמוד הנוכחי מלא בצבע. */
+function TopNav() {
+  const { pathname } = useLocation();
+  return (
+    <Box
+      component="nav" aria-label="ניווט"
+      sx={{ display: "flex", flex: 1, border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden" }}
+    >
+      {PAGES.map(({ path, label, Icon }, i) => {
+        const active = pathname === path;
+        return (
+          <ButtonBase
+            key={path} component={NavLink} to={path} end aria-current={active ? "page" : undefined}
+            sx={{
+              flex: 1, gap: 1, py: 1.25, px: 1.5, fontSize: "1.05rem", fontWeight: active ? 700 : 500,
+              borderInlineStart: i === 0 ? 0 : 1, borderColor: "divider",
+              color: active ? "primary.contrastText" : "text.primary",
+              bgcolor: active ? "primary.main" : "background.paper",
+              "&:hover": { bgcolor: active ? "primary.main" : "grey.50" },
+            }}
+          >
+            <Icon fontSize="small" />
+            {label}
+          </ButtonBase>
+        );
+      })}
+    </Box>
+  );
+}
 
 export default function AppLayout() {
   const { pathname } = useLocation();
@@ -25,7 +57,7 @@ export default function AppLayout() {
   }, [page]);
 
   return (
-    <Box sx={{ display: { md: "flex" }, minHeight: "100vh" }}>
+    <FilterProvider>
       {/* כפתור ולא קישור לעוגן, כי הסולמית בכתובת משמשת לניווט בין העמודים */}
       <Button
         variant="contained"
@@ -38,15 +70,16 @@ export default function AppLayout() {
         דילוג לתוכן
       </Button>
 
-      <AppBar
-        position="sticky" color="inherit" elevation={0}
-        sx={{ display: { md: "none" }, borderBottom: 1, borderColor: "divider" }}
-      >
-        <Toolbar sx={{ gap: 1 }}>
-          <IconButton edge="start" aria-label="פתיחת התפריט" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+      <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: "divider" }}>
+        <Toolbar sx={{ gap: 3, py: { md: 1.25 }, maxWidth: CONTENT_MAX_WIDTH + 80, width: "100%", mx: "auto" }}>
+          <IconButton
+            edge="start" aria-label="פתיחת התפריט" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}
+            sx={{ display: { md: "none" } }}
+          >
             <MenuRounded />
           </IconButton>
-          <Typography noWrap sx={{ fontWeight: 700 }}>{page?.question ? page.label : SITE.name}</Typography>
+          <Typography noWrap sx={{ fontWeight: 800, fontSize: "1.3rem", color: "primary.main" }}>{SITE.name}</Typography>
+          <Box sx={{ display: { xs: "none", md: "flex" }, flex: 1 }}><TopNav /></Box>
         </Toolbar>
       </AppBar>
       <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} slotProps={{ paper: { sx: { width: DRAWER_WIDTH } } }}>
@@ -54,18 +87,8 @@ export default function AppLayout() {
       </Drawer>
 
       <Box
-        sx={{
-          display: { xs: "none", md: "block" }, width: RAIL_WIDTH, flexShrink: 0, position: "sticky", top: 16,
-          alignSelf: "flex-start", maxHeight: "calc(100vh - 32px)", mt: 2, marginInlineStart: 2, overflowY: "auto", scrollbarWidth: "none",
-          borderRadius: 2, bgcolor: "grey.50",
-        }}
-      >
-        <SideNav rail />
-      </Box>
-
-      <Box
         component="main" ref={main} tabIndex={-1}
-        sx={{ flex: 1, minWidth: 0, px: { xs: 2, sm: 3, lg: 5 }, pt: { xs: 3, md: 2 }, pb: { xs: 12, md: 8 }, outline: "none" }}
+        sx={{ px: { xs: 2, sm: 3, lg: 5 }, pt: 3, pb: { xs: 12, md: 8 }, outline: "none" }}
       >
         <Box sx={{ maxWidth: CONTENT_MAX_WIDTH, mx: "auto" }}>
           <ErrorBoundary key={pathname}>
@@ -75,6 +98,6 @@ export default function AppLayout() {
           </ErrorBoundary>
         </Box>
       </Box>
-    </Box>
+    </FilterProvider>
   );
 }

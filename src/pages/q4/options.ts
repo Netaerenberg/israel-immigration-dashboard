@@ -18,7 +18,7 @@ export const shortClass = (c: string) => c.replace(/^מחוז /, "").replace(" (
 export function compareOption(classes: string[], mine: number[], all: number[], isModel: boolean, label: string, yMax: number): EChartsOption {
   const color = isModel ? MODEL : OLIM;
   const xa = { type: "category", data: classes.map(shortClass), axisTick: { show: false }, axisLine: { lineStyle: { color: AXIS } },
-    axisLabel: { color: TEXT, interval: 0, lineHeight: 15, fontSize: 12 } };
+    axisLabel: { color: TEXT, interval: 0, lineHeight: 15, fontSize: 14 } };
   return {
     ...baseOption(),
     legend: { show: false },
@@ -93,7 +93,7 @@ export function mapOption(points: MapPoint[], mode: MapMode, isPhone: boolean): 
       ? { type: "piecewise", pieces: RATIO_PIECES, dimension: 2, show: false }
       : { type: "continuous", min: 0, max: maxShare, dimension: 2, inRange: { color: SEQUENTIAL.slice(2) },
           left: 0, bottom: 20, orient: "vertical", itemHeight: 160, calculable: false,
-          text: [formatPercent(maxShare), "0%"], textStyle: { color: TEXT, fontSize: 12 }, show: !isPhone },
+          text: [formatPercent(maxShare), "0%"], textStyle: { color: TEXT, fontSize: 14 }, show: !isPhone },
     series: [{
       type: "scatter", coordinateSystem: "geo", symbolSize: 9,
       // במצב היחס, נקודה "כמו כלל העולים" כמעט לבנה, ולכן מקבלת מסגרת כהה כדי שתיראה על רקע היבשה
@@ -145,7 +145,7 @@ export function accuracyOption(labels: Record<TargetKey, string>, ev: Record<Tar
     series: series.map((s) => ({
       type: "bar", name: s.name, itemStyle: { color: s.color }, barMaxWidth: 34,
       data: keys.map((k) => ev[k][s.key]),
-      label: { show: true, position: "top", color: TEXT_MUTED, fontSize: 11, formatter: (q: unknown) => `${Math.round((q as { value: number }).value * 100)}%` },
+      label: { show: true, position: "top", color: TEXT_MUTED, fontSize: 13, formatter: (q: unknown) => `${Math.round((q as { value: number }).value * 100)}%` },
     })),
   } as EChartsOption;
 }
