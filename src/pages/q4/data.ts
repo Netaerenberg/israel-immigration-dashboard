@@ -23,6 +23,8 @@ export interface Profile {
 
 export interface Evaluation {
   accuracy: number;
+  accuracySd?: number; // סטיית התקן בין בדיקות ה-cross-validation
+  folds?: number;
   balanced: number;
   naive: number;
   countryOnly: number;
@@ -36,6 +38,9 @@ export interface Q4Data {
   options: Record<FeatureKey, string[]>;
   targets: Record<TargetKey, { label: string; classes: string[] }>;
   evaluation: Record<TargetKey, Evaluation>;
+  years?: [number, number];
+  /** ההגדרות שנבחרו לאחר הניסיונות לשיפור (q4_tune.py), והדיוק של כל ניסיון ב-cross-validation. */
+  model?: { chosen: string; params: Record<string, unknown>; tuning: Record<TargetKey, Record<string, number>> | null };
   towns: { name: string; lonlat: [number, number] | null }[];
   overall: { n: number; towns: number[] } & Record<TargetKey, number[]>;
   profiles: Profile[];

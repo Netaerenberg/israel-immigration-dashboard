@@ -1,0 +1,63 @@
+{
+  "chosen": "optuna",
+  "params": {
+    "learning_rate": 0.0274776835502287,
+    "max_iter": 450,
+    "max_leaf_nodes": 30,
+    "min_samples_leaf": 69,
+    "l2_regularization": 0.0038481420349030324
+  },
+  "cv": {
+    "socio": {
+      "default": {
+        "accuracy": 0.5029,
+        "accuracySd": 0.0005,
+        "balanced": 0.4485
+      },
+      "optuna": {
+        "accuracy": 0.5032,
+        "accuracySd": 0.0006,
+        "balanced": 0.449
+      },
+      "balanced": {
+        "accuracy": 0.4702,
+        "accuracySd": 0.0018,
+        "balanced": 0.4858
+      }
+    },
+    "peri": {
+      "default": {
+        "accuracy": 0.4703,
+        "accuracySd": 0.0016,
+        "balanced": 0.4271
+      },
+      "optuna": {
+        "accuracy": 0.4704,
+        "accuracySd": 0.0018,
+        "balanced": 0.4269
+      },
+      "balanced": {
+        "accuracy": 0.451,
+        "accuracySd": 0.0024,
+        "balanced": 0.455
+      }
+    },
+    "district": {
+      "default": {
+        "accuracy": 0.529,
+        "accuracySd": 0.0008,
+        "balanced": 0.4431
+      },
+      "optuna": {
+        "accuracy": 0.529,
+        "accuracySd": 0.0006,
+        "balanced": 0.4432
+      },
+      "balanced": {
+        "accuracy": 0.4549,
+        "accuracySd": 0.0019,
+        "balanced": 0.4714
+      }
+    }
+  }
+}

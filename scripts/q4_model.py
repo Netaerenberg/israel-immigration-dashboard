@@ -5,8 +5,11 @@
 
 מה הסקריפט עושה, לפי הסדר:
 1. קורא את טבלת העולים ומקבץ את המאפיינים לקבוצות (ארץ, קבוצת גיל, מין, מקצוע).
+   רק שנים 2015-2025, כמו בשאר העמודים (גם כשיתווספו לנתונים שנים מאוחרות יותר).
 2. מגדיר שלושה דברים לנבא: רמה חברתית-כלכלית של היישוב, מיקום בין מרכז לפריפריה, ומחוז.
-3. בודק את המודל: מאמן על 80% מהעולים, בודק על 20%, ומשווה לניחוש נאיבי (תמיד התשובה השכיחה).
+3. בודק את המודל ב-cross-validation (5-fold): מחלק את העולים ל-5 חלקים, וכל חלק משמש פעם אחת לבדיקה.
+   משווה לניחוש נאיבי (תמיד התשובה השכיחה) ולניחוש לפי ארץ בלבד.
+   הגדרות המודל נלקחות מ-scripts/q4_params.json, שנוצר ב-q4_tune.py (Optuna). אם אין קובץ, ברירת מחדל.
 4. מאמן את המודל על כל העולים, ומחשב לכל צירוף של מאפיינים:
    - מה המודל מעריך (הסתברות לכל תשובה),
    - מה קרה בפועל לעולים עם אותו צירוף (כמה היו, לאן הגיעו, ובכל יישוב כמה עולים נקלטו).
@@ -25,10 +28,14 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, confusion_matrix
+from sklearn.model_selection import StratifiedKFold
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "data" / "olim_final.csv.gz"
 COORDS = ROOT / "data" / "town_coords.csv"  # קו רוחב ואורך לכל יישוב, למפה
+PARAMS = ROOT / "scripts" / "q4_params.json"  # הגדרות המודל שנבחרו ב-q4_tune.py
+YEARS = (2015, 2025)  # אותן שנים כמו בשאר העמודים
+FOLDS = 5
 OUT = ROOT / "public" / "data" / "q4.json"
 
 SEED = 0  # קבוע, כדי שכל הרצה תיתן בדיוק אותן תוצאות
@@ -70,6 +77,7 @@ FEATURE_LABELS = {"country": "ארץ מוצא", "age_group": "קבוצת גיל"
 def load() -> pd.DataFrame:
     """שלב 1: קריאת הנתונים והכנת המאפיינים."""
     df = pd.read_csv(SRC, encoding="utf-8-sig")
+    df = df[df["year_aliya"].between(*YEARS)]
     # רק עולים שיש להם יישוב ושני המדדים (נשארים כמעט כולם: חסרים כמה מאות מתוך 384 אלף)
     df = df.dropna(subset=["yeshuv_klita", "socio_cluster", "peri_cluster", "machoz"]).copy()
 
@@ -87,50 +95,70 @@ def load() -> pd.DataFrame:
     return df
 
 
+def set_categories(df: pd.DataFrame) -> None:
+    """הערכים האפשריים של כל מאפיין, מהשכיח לנדיר ("אחר" בסוף). משותף לאימון ולצירופים."""
+    global CATEGORIES
+    CATEGORIES = {
+        "country": [c for c in df["country"].value_counts().index if c != OTHER_COUNTRY] + [OTHER_COUNTRY],
+        "age_group": AGE_LABELS,
+        "gender": sorted(df["gender"].unique()),
+        "job": [j for j in df["job"].value_counts().index if j != OTHER_JOB] + [OTHER_JOB],
+    }
+
+
 def encode(df: pd.DataFrame) -> pd.DataFrame:
     """המודל עובד עם עמודות מסוג category (ולא טקסט חופשי)."""
     return pd.DataFrame({f: pd.Categorical(df[f], categories=CATEGORIES[f]) for f in FEATURES})
 
 
+def model_params() -> tuple[str, dict]:
+    """ההגדרות שנבחרו ב-q4_tune.py (Optuna), או ברירת מחדל אם עוד לא הורץ."""
+    if PARAMS.exists():
+        saved = json.loads(PARAMS.read_text(encoding="utf-8"))
+        return saved["chosen"], saved["params"]
+    return "default", {"max_iter": 200}
+
+
 def new_model() -> HistGradientBoostingClassifier:
     # Gradient Boosting: הרבה עצי החלטה קטנים, שכל אחד מתקן את הטעויות של הקודמים.
     # מתאים לטבלאות עם עמודות קטגוריות, ורץ מהר.
-    return HistGradientBoostingClassifier(categorical_features="from_dtype", max_iter=200, random_state=SEED)
+    return HistGradientBoostingClassifier(categorical_features="from_dtype", random_state=SEED, **model_params()[1])
 
 
 def evaluate(df: pd.DataFrame) -> dict:
-    """שלב 3: עד כמה המודל טוב? מאמנים על 80% מהעולים ובודקים על 20% שהוא לא ראה."""
-    test = np.random.RandomState(SEED).rand(len(df)) < 0.2
+    """שלב 3: עד כמה המודל טוב? Cross-validation: 5 בדיקות, כל פעם על חמישית מהעולים שהמודל לא ראה.
+    המספרים הם ממוצע של 5 הבדיקות, וסטיית התקן מראה כמה הם יציבים."""
     X = encode(df)
+    folds = list(StratifiedKFold(FOLDS, shuffle=True, random_state=SEED).split(X, df["socio"]))
     out = {}
-    for name, t in TARGETS.items():
+    for name in TARGETS:
         y = df[name].to_numpy()
-        model = new_model().fit(X[~test], y[~test])
-        pred = model.predict(X[test])
-
-        # ניחוש נאיבי: תמיד לנחש את התשובה השכיחה באימון
-        naive_class = np.bincount(y[~test]).argmax()
-        # ארץ בלבד: לכל ארץ, לנחש את התשובה השכיחה אצל עולי אותה ארץ
-        by_country = pd.Series(y[~test]).groupby(df["country"].to_numpy()[~test]).agg(lambda s: s.mode().iat[0])
-        country_pred = df["country"][test].map(by_country).to_numpy()
-
-        # חשיבות מאפיינים: מערבבים עמודה אחת ובודקים כמה הדיוק יורד. על מדגם, כדי שירוץ מהר.
-        sample = np.flatnonzero(test)[:20000]
-        imp = permutation_importance(model, X.iloc[sample], y[sample], n_repeats=3,
-                                     random_state=SEED, scoring="balanced_accuracy")
-
-        # מטריצת בלבול: כל שורה = התשובה האמיתית, מנורמלת ל-100% (איזה חלק מהם המודל ניחש לכל תשובה)
-        cm = confusion_matrix(y[test], pred, labels=[0, 1, 2], normalize="true")
-
+        acc, bal, naive, country = [], [], [], []
+        for i, (train, test) in enumerate(folds):
+            model = new_model().fit(X.iloc[train], y[train])
+            pred = model.predict(X.iloc[test])
+            acc.append(accuracy_score(y[test], pred))
+            bal.append(balanced_accuracy_score(y[test], pred))
+            # ניחוש נאיבי: תמיד לנחש את התשובה השכיחה באימון
+            naive.append(np.mean(y[test] == np.bincount(y[train]).argmax()))
+            # ארץ בלבד: לכל ארץ, לנחש את התשובה השכיחה אצל עולי אותה ארץ
+            by_country = pd.Series(y[train]).groupby(df["country"].to_numpy()[train]).agg(lambda s: s.mode().iat[0])
+            country.append(np.mean(y[test] == df["country"].iloc[test].map(by_country).to_numpy()))
+            if i == 0:
+                # חשיבות מאפיינים (בבדיקה הראשונה): מערבבים עמודה אחת ובודקים כמה הדיוק יורד. על מדגם, כדי שירוץ מהר.
+                sample = test[:20000]
+                imp = permutation_importance(model, X.iloc[sample], y[sample], n_repeats=3,
+                                             random_state=SEED, scoring="balanced_accuracy")
+                # מטריצת בלבול: כל שורה = התשובה האמיתית, מנורמלת ל-100%
+                cm = confusion_matrix(y[test], pred, labels=[0, 1, 2], normalize="true")
+        r = lambda xs: round(float(np.mean(xs)), 4)
         out[name] = {
-            "accuracy": round(accuracy_score(y[test], pred), 4),
-            "balanced": round(balanced_accuracy_score(y[test], pred), 4),
-            "naive": round(float(np.mean(y[test] == naive_class)), 4),
-            "countryOnly": round(float(np.mean(y[test] == country_pred)), 4),
+            "accuracy": r(acc), "accuracySd": round(float(np.std(acc)), 4), "balanced": r(bal),
+            "naive": r(naive), "countryOnly": r(country), "folds": FOLDS,
             "importance": {f: round(float(v), 4) for f, v in zip(FEATURES, imp.importances_mean)},
             "confusion": np.round(cm, 4).tolist(),
         }
-        print(f"{name:9} דיוק {out[name]['accuracy']:.1%} | ארץ בלבד {out[name]['countryOnly']:.1%} "
+        print(f"{name:9} דיוק {out[name]['accuracy']:.1%} (±{out[name]['accuracySd']:.1%}) | ארץ בלבד {out[name]['countryOnly']:.1%} "
               f"| ניחוש נאיבי {out[name]['naive']:.1%} | חשיבות: {out[name]['importance']}")
     return out
 
@@ -178,6 +206,14 @@ def overall(df: pd.DataFrame) -> dict:
     }
 
 
+def tuning_summary() -> dict | None:
+    """תוצאות הניסיונות לשיפור (cross-validation לכל הגדרה), מתוך q4_params.json, להצגה בעמוד."""
+    if not PARAMS.exists():
+        return None
+    cv = json.loads(PARAMS.read_text(encoding="utf-8"))["cv"]
+    return {t: {c: r["accuracy"] for c, r in v.items()} for t, v in cv.items()}
+
+
 def town_table() -> list:
     """רשימת היישובים: שם, ומיקום [קו אורך, קו רוחב] או null כשאין קואורדינטות."""
     coords = pd.read_csv(COORDS, encoding="utf-8-sig").set_index("yeshuv_klita")
@@ -186,23 +222,20 @@ def town_table() -> list:
 
 
 def main() -> None:
-    global CATEGORIES, TOWNS
+    global TOWNS
     df = load()
     TOWNS = df["yeshuv_klita"].value_counts().index.tolist()  # מהגדול לקטן
-    print(f"{len(df):,} עולים עם יישוב ומדדים")
-    # הערכים האפשריים של כל מאפיין, מהשכיח לנדיר ("אחר" בסוף)
-    CATEGORIES = {
-        "country": [c for c in df["country"].value_counts().index if c != OTHER_COUNTRY] + [OTHER_COUNTRY],
-        "age_group": AGE_LABELS,
-        "gender": sorted(df["gender"].unique()),
-        "job": [j for j in df["job"].value_counts().index if j != OTHER_JOB] + [OTHER_JOB],
-    }
+    set_categories(df)
+    chosen, params = model_params()
+    print(f"{len(df):,} עולים עם יישוב ומדדים, שנים {YEARS[0]}-{YEARS[1]} | הגדרות המודל: {chosen} {params}")
 
     result = {
         "features": FEATURES,
         "featureLabels": FEATURE_LABELS,
         "options": CATEGORIES,
         "targets": {name: {"label": t["label"], "classes": t["classes"]} for name, t in TARGETS.items()},
+        "years": list(YEARS),
+        "model": {"chosen": chosen, "params": params, "tuning": tuning_summary()},
         "evaluation": evaluate(df),
         "towns": town_table(),
         "overall": overall(df),
