@@ -3,7 +3,7 @@ import type { EChartsOption } from "echarts";
 import { CLUSTERS, LABELS } from "../../lib/constants";
 import { embedRtl, formatNumber, formatPercent, rtlTooltip } from "../../lib/format";
 import { AXIS, CATEGORICAL, GRID, HIGHLIGHT, TEXT, TEXT_MUTED, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import { LABEL_MIN, MIN_N, type CountryProfile, type Selection } from "./data";
+import { MIN_N, type CountryProfile, type Selection } from "./data";
 
 export const OLIM = CATEGORICAL[0]; // כחול האתר
 export const POP = "#D5DADF"; // צל בהיר לכלל האוכלוסייה
@@ -33,7 +33,7 @@ export function referenceOption(shares: number[], examples: string[]): EChartsOp
         (ex ? `<br/>היישוב שקלט הכי הרבה עולים באשכול: ${ex}` : ""));
     } },
     grid: { left: 60, right: 30, top: 25, bottom: 35, containLabel: true },
-    xAxis: { ...xAxisBase("אשכול חברתי-כלכלי (1 נמוך, 10 גבוה) · מתחת: היישוב שקלט הכי הרבה עולים באשכול"), type: "category", nameGap: 44,
+    xAxis: { ...xAxisBase("אשכול חברתי-כלכלי (1 נמוך, 10 גבוה) · השם: היישוב באשכול שאליו הגיעו הכי הרבה עולים"), type: "category", nameGap: 44,
       data: CLUSTERS.map((k) => (examples[k - 1] ? `${k}\n{ex|${examples[k - 1]}}` : String(k))),
       axisLabel: { color: TEXT, interval: 0, lineHeight: 16, rich: { ex: { fontSize: 12, color: TEXT_MUTED } } } },
     yAxis: { ...yAxisBase(""), type: "value", show: false },
@@ -45,8 +45,15 @@ export function referenceOption(shares: number[], examples: string[]): EChartsOp
   } as EChartsOption;
 }
 
+/** אחוז מעל עמודה: מספר שלם, ו-"<1" (פחות מ-1) לערך שגדול מאפס אבל קטן מ-1%. התרשים מצויר משמאל לימין. */
+const barLabel = (s: number) => (s < 0.01 ? "<1" : `${Math.round(s * 100)}`);
+
+/**
+ * labelMin: מאיזה שיעור מוצג מספר מעל העמודה הכחולה (0 = כל העמודות שאינן אפס, null = בלי מספרים).
+ * העמודה שנבחרה מקבלת מספר תמיד.
+ */
 export function gridOption(profiles: CountryProfile[], yMax: number, sel: Selection | null, dimOthers: boolean,
-  columns: number): EChartsOption {
+  columns: number, labelMin: number | null): EChartsOption {
   const nRows = Math.ceil(profiles.length / columns);
   // הגרף מצויר משמאל לימין, ולכן העמודה הימנית (הראשונה בקריאה) היא col 0
   const box = (i: number) => {
@@ -91,8 +98,9 @@ export function gridOption(profiles: CountryProfile[], yMax: number, sel: Select
         return {
           value: s, country: p.country, cluster, n: p.counts[k], pop: p.pop[k],
           itemStyle: { color: isSel ? HIGHLIGHT : dim || small ? FADED : OLIM },
-          label: { show: (s >= LABEL_MIN && !dim) || isSel, position: "top", fontSize: isSel ? 13 : 11, fontWeight: isSel ? 800 : 600, color: isSel ? HIGHLIGHT : OLIM,
-            formatter: `${Math.round(s * 100)}` },
+          label: { show: isSel || (labelMin !== null && s > 0 && s >= labelMin && !dim), position: "top",
+            fontSize: isSel ? 13 : 11, fontWeight: isSel ? 800 : 600, color: isSel ? HIGHLIGHT : OLIM,
+            formatter: barLabel(s) },
         };
       }),
     });
