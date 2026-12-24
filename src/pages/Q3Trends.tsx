@@ -1,115 +1,86 @@
-// שאלת משנה 3: שינויים בהיקף העלייה ובהרכב העולים לאורך זמן, סביב אירועים עולמיים.
+// שאלת משנה 3: היקף העלייה מכל ארץ והרכב הגיל והמין של העולים לאורך זמן, סביב אירועים עולמיים.
 // אחראית: נטע. הממשק בקובץ הזה, הנתונים והתרשימים ב-src/pages/q3/.
 //
-// החלטות העיצוב (פירוט ונימוקים בדו"ח, פרק 3):
-// 1. סקירה (Overview): עמודות של מספר העולים בכל חודש, 2015-2025, עם קווי אירוע.
-//    כשנבחרת ארץ, החלק שלה צבוע ויושב על קו הבסיס (אורך מיושר), ושאר העולים באפור מעליו.
-// 2. בחירת תקופה (Brushing): גרירה על ציר הזמן בוחרת תקופה, ומושווית לתקופה שלפניה באותו אורך.
-//    כפתורי אירוע בוחרים 12 חודשים מהאירוע מול 12 החודשים שלפניו.
-// 3. תרשים משקולות (Dumbbell): שיעור כל ארץ מכלל העולים בשתי התקופות, על ציר משותף.
-//    לחיצה על ארץ מדגישה אותה בציר הזמן ומציגה את פירמידת הגיל שלה (Linking).
-// 4. פירמידת גיל ומין: עמודה כהה לתקופה שנבחרה ועמודה בהירה לתקופה שלפניה, זו לצד זו.
+// מבנה העמוד (פירוט ונימוקים בדו"ח, פרק 3):
+// סרגל דביק: האירוע (או התקופה שנבחרה בגרירה) והתקופה שלפניה, באותו אורך. משותף לכל התרשימים.
+// 1. מתי?        שטח של מספר העולים בכל חודש, עם בחירת תקופה בגרירה ואירועים כסימנים על הציר.
+// 2. מאיפה?      מכפלות קטנות: קו לכל אחת מ-6 הארצות הגדולות ו"אחר", על ציר זמן משותף.
+// 3. איפה השתנה? מפת עולם: השינוי במספר העולים מכל ארץ.
+// 4. מה השתנה?   תרשים משקולות: לפני ואחרי לכל ארץ, ממוין לפי גודל השינוי.
+// 5. סביב האירוע: מספר העולים 12 חודשים לפני ואחרי כל אירוע, קו לכל אירוע.
+// 6. מי?          פירמידת גיל ומין: התקופה שנבחרה מול התקופה שלפני.
+// לחיצה על ארץ (בלוחות, במפה או במשקולות) בוחרת אותה בכל העמוד.
 //
-// שפת הצבעים של העמוד (שני כללים בלבד):
-// א. גוון = אזור מוצא (6 גוונים מפלטת Okabe-Ito, בטוחה לעיוורון צבעים). ארצות באותו אזור מקבלות
-//    גוונים של אותו צבע, מהכהה (הארץ הגדולה באזור) לבהיר. כך הקבוצה נראית כמשפחה אחת (Similarity).
-// ב. בהירות = תקופה: צבע מלא לתקופה שנבחרה, אותו צבע בגוון בהיר לתקופה שלפניה, בכל התרשימים.
-import { useCallback, useMemo, useState } from "react";
-import { Box, Chip, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+// צבע: כחול אחד = התקופה שנבחרה, אפור = התקופה שלפני וכל ההקשר. ארצות מזוהות לפי מיקום ושם, לא לפי צבע.
+// החריג היחיד: במפה הצבע הוא עלייה (כחול) או ירידה (כתום), כמוסבר במקרא שלה.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Alert, Box, Button, Chip, FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography,
+} from "@mui/material";
+import RestartAltRounded from "@mui/icons-material/RestartAltRounded";
+import ZoomInMapRounded from "@mui/icons-material/ZoomInMapRounded";
 import CardGrid from "../components/CardGrid";
 import Chart from "../components/Chart";
 import LegendSwatch from "../components/LegendSwatch";
 import PageGuide from "../components/PageGuide";
 import QuestionPage from "../components/QuestionPage";
-import { useYears } from "../hooks/useFilters";
 import Section from "../components/Section";
 import StatCard from "../components/StatCard";
 import StatusMessage from "../components/StatusMessage";
+import { useYears } from "../hooks/useFilters";
 import { useIsPhone } from "../hooks/useIsPhone";
-import { LABELS } from "../lib/constants";
-import { formatNumber, formatSigned, formatYears, isolateLtr } from "../lib/format";
+import { formatNumber, formatYears, isolateLtr } from "../lib/format";
 import { OTHER_LABEL } from "../lib/theme";
 import type { Oleh } from "../lib/types";
-import { ALL, TOP, buildDumbbell, type Bell } from "./q3/data";
-import { dumbbellOption, pyramidOption, timelineOption } from "./q3/options";
-import { NEUTRAL, REGIONS, SHADES, buildPalette, regionOf, tint, type Palette, type Region } from "./q3/palette";
 import {
-  EVENT_GROUPS, N_MONTHS, before, defaultRange, eventRange, eventsIn, hasGap, monthIndex, monthLabel, rangeAfterChange, rangeLabel, windowOf,
-  type Range, type Unit,
+  MIN_STABLE, TOP, buildAround, buildChanges, buildMap, buildMonthly, buildPanels, buildPyramid, seriesOf, topChanges, type Change,
+} from "./q3/data";
+import { loadWorld } from "./q3/geo";
+import {
+  ACCENT, EUROPE, NO_OLIM, PREV, aroundOption, countryFromMap, dumbbellOption, mapPieces, panelsOption, pyramidOption, signedNumber,
+  signedPercent, trendOption, worldOption, type MapView, type Measure,
+} from "./q3/options";
+import {
+  Q3_EVENTS, before, defaultRange, eventRange, eventsIn, monthIndex, rangeAfterChange, rangeLabel, windowOf, type Range,
 } from "./q3/periods";
 
 const QUESTION =
-  "כיצד השתנה היקף העלייה מכל ארץ מוצא בשנים 2015-2025, ומה השתנה בהרכב העולים ובדפוסי הקליטה סביב אירועים עולמיים מרכזיים?";
+  "כיצד השתנו היקף העלייה מכל ארץ מוצא והרכב הגיל והמין של העולים בשנים 2015-2025, סביב אירועים עולמיים מרכזיים?";
 
-
-const UNIT_NAME: Record<Unit, string> = { country: "ארץ", subcont: "אזור" };
-
-const inRange = (r: Oleh, [first, last]: Range) => {
-  const i = monthIndex(r.year, r.month);
-  return i >= first && i <= last;
-};
+const inR = (i: number, r: Range | null) => r !== null && i >= r[0] && i <= r[1];
 
 export default function Q3Trends() {
-  // פאנל הסינון זהה לשאר העמודים. כאן השנים שנבחרו קובעות את חלון הזמן של ציר הזמן ושל האירועים.
+  // פאנל הסינון זהה לשאר העמודים. השנים שנבחרו קובעות את חלון הזמן ואת האירועים שאפשר לבחור.
   const [years, setYears] = useYears(); // משותף לכל העמודים. ריק = כל השנים
   const win = useMemo(() => windowOf(years), [years]);
   const [range, setRange] = useState<Range>(() => defaultRange(windowOf(years)));
-  const [unit, setUnit] = useState<Unit>("country");
-  const [selected, setSelected] = useState<string>(ALL);
+  const [country, setCountry] = useState<string | null>(null);
 
   const chooseYears = (next: number[]) => {
     setYears(next);
     setRange(rangeAfterChange(range, win, windowOf(next)));
   };
 
-  // השורות שהעמוד צריך: החלון עצמו, וגם התקופה שלפני התקופה שנבחרה (גם אם היא מתחילה לפני החלון)
+  // השורות שהעמוד צריך: חלון השנים, וגם התקופה שלפני התקופה שנבחרה (גם אם היא מתחילה לפני החלון)
   const ref = useMemo(() => before(range), [range]);
   const keepRow = useCallback((r: Oleh) => {
     const i = monthIndex(r.year, r.month);
-    return (i >= win[0] && i <= win[1]) || (ref !== null && i >= ref[0] && i <= ref[1]);
+    return inR(i, win) || inR(i, ref);
   }, [win, ref]);
 
   const guide = (
     <PageGuide
       steps={[
-        <><strong>בוחרים שנים</strong> בפאנל הסינון: שנה אחת, כמה שנים או הכול. אפשר לסנן גם לפי מין וגיל.</>,
-        <><strong>בוחרים אירוע</strong> מעל ציר הזמן, או גוררים על הציר, ומשווים מה השתנה בחלקה של כל {UNIT_NAME[unit]} לעומת התקופה שלפני.</>,
-        <><strong>לוחצים</strong> על {UNIT_NAME[unit]} כדי לראות אותה לאורך זמן ואת הגיל והמין של העולים ממנה.</>,
+        <><strong>בוחרים אירוע</strong> בסרגל שמעל התרשימים, או לוחצים על משולש בתרשים 1. אפשר גם לגרור על תרשים 1 כדי לבחור תקופה.</>,
+        <><strong>לוחצים על ארץ</strong> בלוחות, במפה או בתרשים המשקולות, כדי לראות אותה בכל העמוד. לחיצה נוספת מבטלת.</>,
+        <><strong>מסננים</strong> שנים, מין וגיל בפאנל הסינון. השנים שבחרתם: {formatYears(years)}.</>,
       ]}
       notes={[
-        { title: "מה מוצג", text: <>ציר הזמן מציג את השנים <strong>{formatYears(years)}</strong>{hasGap(years) && ", וגם את השנים שביניהן, כי הציר רציף"}. התקופה שלפני האירוע יכולה להתחיל לפני כן, כדי שתמיד תהיה השוואה באותו אורך.</> },
-        {
-          title: "צבעים",
-          text: "ארצות מאותו אזור מקבלות גוונים של אותו צבע: הכהה ביותר לארץ הגדולה באזור. בכל התרשימים, צבע מלא הוא התקופה שנבחרה וצבע בהיר הוא התקופה שלפניה.",
-        },
+        { title: "תקופות", text: "תקופת אירוע היא 12 חודשים מחודש האירוע. היא מושווית תמיד לתקופה באותו אורך שלפניה, גם אם זו מתחילה לפני השנים שבסינון." },
+        { title: "צבעים", text: "כחול הוא התקופה שנבחרה, ואפור הוא התקופה שלפני וכל השאר. רק במפה הצבע אומר עלייה (כחול) או ירידה (כתום)." },
+        { title: "סביב, לא בגלל", text: "התרשימים מראים מה קרה סביב כל אירוע. הם לא מוכיחים שהאירוע גרם לשינוי." },
       ]}
     />
-  );
-
-  const chooseUnit = (u: Unit) => {
-    setUnit(u);
-    setSelected(ALL); // ארץ ואזור הם רשימות שונות
-  };
-
-  const controls = (
-    <Stack direction={{ xs: "column", md: "row" }} spacing={{ xs: 2, md: 4 }} sx={{ alignItems: { md: "flex-start" } }}>
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 0.75 }}>
-          תקופה להשוואה: <Box component="span" sx={{ color: "text.primary", fontWeight: 700 }}>{rangeLabel(range)}</Box>
-        </Typography>
-        <EventPicker range={range} onRange={setRange} win={win} />
-      </Box>
-      <Box>
-        <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 0.75 }}>השוואה לפי</Typography>
-        <ToggleButtonGroup
-          exclusive size="small" color="primary" aria-label="השוואה לפי" value={unit}
-          onChange={(_, v: Unit | null) => v && chooseUnit(v)}
-        >
-          <ToggleButton value="country">{LABELS.country}</ToggleButton>
-          <ToggleButton value="subcont">{LABELS.subcont}</ToggleButton>
-        </ToggleButtonGroup>
-      </Box>
-    </Stack>
   );
 
   return (
@@ -118,217 +89,354 @@ export default function Q3Trends() {
       years={years} onYears={chooseYears} filterRow={keepRow} guide={guide}
     >
       {(rows) => (
-        <>
-          {controls}
-          <Q3Charts rows={rows} range={range} onRange={setRange} win={win} gap={hasGap(years)} unit={unit} selected={selected} onSelect={setSelected} />
-        </>
+        <Q3Body
+          rows={rows} win={win} range={range} onRange={setRange} country={country} onCountry={setCountry}
+          onReset={() => { setRange(defaultRange(win)); setCountry(null); }}
+        />
       )}
     </QuestionPage>
   );
 }
 
-interface Q3ChartsProps {
+interface BodyProps {
   rows: Oleh[];
+  win: Range;
   range: Range;
   onRange: (r: Range) => void;
-  win: Range; // חלון הזמן לפי הסינון
-  gap: boolean; // דילגו על שנים באמצע הבחירה
-  unit: Unit;
-  selected: string;
-  onSelect: (s: string) => void;
+  country: string | null;
+  onCountry: (c: string | null) => void;
+  onReset: () => void;
 }
 
-function Q3Charts({ rows, range, onRange, win, gap, unit, selected, onSelect }: Q3ChartsProps) {
+function Q3Body({ rows, win, range, onRange, country, onCountry, onReset }: BodyProps) {
   const isPhone = useIsPhone();
-  const key = useCallback((r: Oleh) => (unit === "country" ? r.country : r.subcont), [unit]);
   const ref = useMemo(() => before(range), [range]);
-  const pal = useMemo(() => buildPalette(rows, unit), [rows, unit]);
-  // הציר מציג את החלון, ומתחיל מוקדם יותר אם התקופה שלפני מתחילה לפניו
+  // הציר מציג את חלון השנים, ומתחיל מוקדם יותר אם התקופה שלפני מתחילה לפניו
   const view = useMemo<Range>(() => [Math.min(win[0], ref ? ref[0] : win[0]), win[1]], [win, ref]);
+  const event = eventsIn(win).find((e) => { const r = eventRange(e, win); return r[0] === range[0] && r[1] === range[1]; }) ?? null;
+  const eventId = event?.id ?? null;
 
-  // מספר העולים בכל חודש: לפי אזור (לתצוגת כלל העולים), ומתוכם הקבוצה שנבחרה
-  const monthly = useMemo(() => {
-    const all = new Array<number>(N_MONTHS).fill(0);
-    const sel = new Array<number>(N_MONTHS).fill(0);
-    const byRegion = new Map<Region, number[]>(REGIONS.map((g) => [g, new Array<number>(N_MONTHS).fill(0)]));
-    for (const r of rows) {
-      const i = monthIndex(r.year, r.month);
-      all[i]++;
-      byRegion.get(regionOf(r.subcont))![i]++;
-      if (selected !== ALL && key(r) === selected) sel[i]++;
-    }
-    return { all, sel, byRegion };
-  }, [rows, selected, key]);
+  const monthly = useMemo(() => buildMonthly(rows, (i) => inR(i, win) || inR(i, ref)), [rows, win, ref]);
+  const changes = useMemo(() => (ref ? buildChanges(monthly, range, ref) : null), [monthly, range, ref]);
+  // ארץ שנבחרה ואין ממנה עולים בסינון הנוכחי: הבחירה מתבטלת
+  const known = country !== null && monthly.byCountry.has(country) ? country : null;
+  useEffect(() => { if (country !== null && known === null) onCountry(null); }, [country, known, onCountry]);
+  const who = known ?? "כלל העולים";
+  const toggle = useCallback((c: string | undefined) => {
+    if (!c || c === OTHER_LABEL) return;
+    onCountry(c === known ? null : c);
+  }, [known, onCountry]);
 
-  const now = useMemo(() => rows.filter((r) => inRange(r, range)), [rows, range]);
-  const prev = useMemo(() => (ref ? rows.filter((r) => inRange(r, ref)) : []), [rows, ref]);
-  const bells = useMemo(() => buildDumbbell(now, prev, key), [now, prev, key]);
-
-  // ארץ שנבחרה ונשרה מהרשימה (למשל אחרי מעבר תקופה) עדיין מודגשת בציר הזמן, אבל לא בתרשים המשקולות
-  const selectedNow = useMemo(() => (selected === ALL ? now : now.filter((r) => key(r) === selected)), [now, selected, key]);
-  const selectedPrev = useMemo(() => (selected === ALL ? prev : prev.filter((r) => key(r) === selected)), [prev, selected, key]);
-
-  const nowLabel = rangeLabel(range);
-  const prevLabel = ref ? rangeLabel(ref) : "";
-  const unitName = UNIT_NAME[unit];
-  const selName = selected === ALL ? ALL : `עולי ${selected}`;
-
-  const timeline = useMemo(
-    () => timelineOption(monthly.all, monthly.sel, monthly.byRegion, selected, pal.color(selected), unit, range, ref, !isPhone, view),
-    [monthly, selected, pal, unit, range, ref, isPhone, view],
-  );
-  const dumbbell = useMemo(
-    () => dumbbellOption(bells, selected, nowLabel, prevLabel, pal),
-    [bells, selected, nowLabel, prevLabel, pal],
-  );
-  const pyramid = useMemo(
-    () => pyramidOption(selectedNow, selectedPrev, nowLabel, prevLabel, selected === ALL ? NEUTRAL : pal.color(selected)),
-    [selectedNow, selectedPrev, nowLabel, prevLabel, selected, pal],
-  );
-
-  const onBrush = (p: unknown) => {
-    const c = (p as { areas?: { coordRange?: [number, number] }[] }).areas?.[0]?.coordRange;
-    if (!c) return;
-    // הבחירה בגרירה נשארת בתוך החלון של הסינון
-    const a = Math.max(win[0], Math.round(Math.min(c[0], c[1])));
-    const b = Math.min(win[1], Math.round(Math.max(c[0], c[1])));
-    if (b >= a) onRange([a, b]);
+  const chooseEvent = (id: string) => {
+    const e = Q3_EVENTS.find((x) => x.id === id);
+    if (e) onRange(eventRange(e, win));
   };
-  const onDumbbellClick = (p: unknown) => {
-    const name = (p as { name?: string }).name;
-    if (!name || name === OTHER_LABEL) return;
-    onSelect(name === selected ? ALL : name);
-  };
-
-  const selectionChip = selected !== ALL && (
-    <Chip label={selected} color="primary" variant="outlined" onDelete={() => onSelect(ALL)} aria-label={`ביטול הבחירה: ${selected}`} />
-  );
-  const timelineTitle = selected !== ALL
-    ? `מספר העולים בכל חודש, ומתוכם ${selected}`
-    : unit === "subcont" ? "מספר העולים בכל חודש לפי אזור מוצא" : "מספר העולים בכל חודש";
 
   return (
     <>
-      <Section title="1. מתי עלו?" action={selectionChip}>
-        <Chart
-          title={timelineTitle}
-          option={timeline}
-          height={400}
-          brushX
-          onEvents={{ brushEnd: onBrush }}
-          caption={
-            (selected === ALL
-              ? (unit === "subcont" ? "כל עמודה היא חודש, והיא מחולקת לפי אזור המוצא של העולים. " : "כל עמודה היא מספר העולים בחודש אחד. ")
-              : `בצבע: ${selName}, על קו הבסיס כדי שיהיה קל להשוות את הגובה. באפור: שאר העולים. `) +
-            `הרקע הכהה הוא התקופה שנבחרה (${nowLabel}), והרקע הבהיר הוא התקופה שלפניה באותו אורך` +
-            (ref ? ` (${prevLabel})` : ", שאין לה נתונים כי התקופה מתחילה ב-2015") +
-            (ref && ref[0] < win[0] ? ". התקופה שלפני מתחילה לפני השנים שבסינון, ולכן הציר מתחיל מוקדם יותר" : "") +
-            (gap ? ". הציר רציף, ולכן מוצגות גם השנים שביניהן" : "") +
-            ". גררו על התרשים כדי לבחור תקופה אחרת. הקווים המקווקווים מסמנים אירועים."
-          }
-        />
-      </Section>
+      <EventBar win={win} range={range} prev={ref} eventId={eventId} onEvent={chooseEvent} country={known}
+        onClearCountry={() => onCountry(null)} onReset={onReset} />
+      {changes ? <Stats changes={changes.list} totNow={changes.totNow} totPrev={changes.totPrev} />
+        : <StatusMessage>לתקופה הזו אין תקופה קודמת באותו אורך, כי הנתונים מתחילים בינואר 2015. בחרו אירוע מאוחר יותר או גררו על תרשים 1.</StatusMessage>}
 
-      {ref ? (
+      <TrendSection values={seriesOf(monthly, known)} view={view} range={range} prev={ref} eventId={eventId} win={win}
+        who={who} isPhone={isPhone} onRange={onRange} onEvent={chooseEvent} />
+      <PanelsSection monthly={monthly} view={view} range={range} prev={ref} country={known} isPhone={isPhone} onCountry={toggle} />
+      {changes ? (
         <>
-          <Summary now={now.length} prev={prev.length} bells={bells} pal={pal} />
-
-          <Section title="2. מאיפה עלו?" action={selectionChip}>
-            <Stack spacing={2}>
-              <ColorKey />
-              <Chart
-                title={`חלקה של כל ${unitName} מוצא מכלל העולים: לפני ואחרי`}
-                option={dumbbell}
-                height={76 + bells.length * 36}
-                onEvents={{ click: onDumbbellClick }}
-                caption={
-                  `כל שורה היא ${unitName}, בצבע של אזור המוצא שלה. העיגול הבהיר הוא התקופה שלפני, העיגול המלא הוא התקופה שנבחרה, ` +
-                  `והקו ביניהם מראה כמה החלק השתנה ולאיזה כיוון. המספר בקצה השורה הוא השינוי בנקודות אחוז. מוצגות ${TOP} ה${unit === "country" ? "ארצות" : "אזורים"} הגדולים בשתי התקופות יחד. ` +
-                  `לחצו על ${unitName} כדי להדגיש אותה בציר הזמן ולראות את הגיל והמין של העולים ממנה. לחיצה נוספת מבטלת את הבחירה.`
-                }
-              />
-            </Stack>
-          </Section>
-
-          <Section title="3. מי עלה?" action={selectionChip}>
-            <Chart
-              title={`גיל ומין בעת העלייה, ${selName}`}
-              option={pyramid}
-              height={506}
-              caption={
-                `התפלגות הגיל והמין של ${selName}, באחוזים מכלל העולים בכל תקופה. גברים משמאל ונשים מימין. ` +
-                `בכל קבוצת גיל, העמודה הכהה היא התקופה שנבחרה (${formatNumber(selectedNow.length)} עולים) ` +
-                `והעמודה הבהירה היא התקופה שלפניה (${formatNumber(selectedPrev.length)} עולים). ` +
-                `שימו לב: בתקופה עם מעט עולים ההתפלגות פחות יציבה.`
-              }
-            />
-          </Section>
+          <MapSection changes={changes.list} country={known} isPhone={isPhone} onCountry={toggle} />
+          <DumbbellSection changes={changes.list} totNow={changes.totNow} totPrev={changes.totPrev} country={known} isPhone={isPhone} onCountry={toggle} />
         </>
       ) : (
-        <StatusMessage>התקופה שנבחרה מתחילה בתחילת הנתונים, ולכן אין תקופה קודמת להשוואה. בחרו תקופה מאוחרת יותר.</StatusMessage>
+        <>
+          <Section title="3. איפה השתנה?"><StatusMessage>אין תקופה קודמת להשוואה.</StatusMessage></Section>
+          <Section title="4. מה השתנה?"><StatusMessage>אין תקופה קודמת להשוואה.</StatusMessage></Section>
+        </>
       )}
+      <AroundSection monthly={monthly} country={known} who={who} eventId={eventId} isPhone={isPhone} onEvent={chooseEvent} />
+      <PyramidSection rows={rows} range={range} prev={ref} country={known} who={who} />
     </>
   );
 }
 
-/** האירועים שבחלון, לפי קבוצות. כל אירוע בוחר 12 חודשים מתחילתו (עד סוף החלון). */
-function EventPicker({ range, onRange, win }: { range: Range; onRange: (r: Range) => void; win: Range }) {
-  const events = eventsIn(win);
-  if (events.length === 0) {
-    return <Typography variant="body2" color="textSecondary">אין אירוע בתקופה הזו. גררו על ציר הזמן כדי לבחור תקופה.</Typography>;
-  }
-  return (
-    <Stack spacing={1}>
-      {EVENT_GROUPS.filter((g) => events.some((e) => e.group === g)).map((group) => (
-        <Box key={group} role="group" aria-label={group} sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75 }}>
-          <Typography variant="caption" color="textSecondary" sx={{ minWidth: 92 }}>{group}</Typography>
-          {events.filter((e) => e.group === group)
-            .sort((a, b) => monthIndex(a.year, a.month) - monthIndex(b.year, b.month))
-            .map((e) => {
-              const r = eventRange(e, win);
-              const active = r[0] === range[0] && r[1] === range[1];
-              return (
-                <Chip
-                  key={e.id} clickable size="small" aria-pressed={active} onClick={() => onRange(r)}
-                  color={active ? "primary" : "default"} variant={active ? "filled" : "outlined"}
-                  label={<>{e.label} <Box component="span" sx={{ opacity: 0.7 }}>· {monthLabel(monthIndex(e.year, e.month))}</Box></>}
-                />
-              );
-            })}
-        </Box>
-      ))}
-      <Typography variant="body2" color="textSecondary">או גררו על ציר הזמן כדי לבחור תקופה אחרת.</Typography>
-    </Stack>
-  );
+// ---------- הסרגל הדביק ----------
+
+interface EventBarProps {
+  win: Range;
+  range: Range;
+  prev: Range | null;
+  eventId: string | null;
+  onEvent: (id: string) => void;
+  country: string | null;
+  onClearCountry: () => void;
+  onReset: () => void;
 }
 
-/** מקרא הצבעים: גוון לכל אזור, וגוונים שלו לארצות. */
-function ColorKey() {
+function EventBar({ win, range, prev, eventId, onEvent, country, onClearCountry, onReset }: EventBarProps) {
+  const events = eventsIn(win).sort((a, b) => monthIndex(a.year, a.month) - monthIndex(b.year, b.month));
+  const isDefault = range[0] === defaultRange(win)[0] && range[1] === defaultRange(win)[1] && country === null;
   return (
-    <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 2.5, rowGap: 0.75, alignItems: "center" }}>
-      <Typography variant="body2" sx={{ fontWeight: 700 }}>צבע = אזור מוצא:</Typography>
-      {REGIONS.map((g) => <LegendSwatch key={g.name} colors={SHADES.map((t) => tint(g.hue, t))}>{g.name}</LegendSwatch>)}
+    <Box
+      role="region" aria-label="התקופה שנבחרה"
+      sx={{
+        // דביק מתחת לסרגל העליון. בטלפון לא, כי הוא תופס שם שלוש שורות
+        position: { xs: "static", sm: "sticky" }, top: { sm: 64, md: 85 }, zIndex: 5, bgcolor: "background.paper",
+        border: 1, borderColor: "divider", borderRadius: 2, px: { xs: 1.5, md: 2 }, py: 1,
+        display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 2, rowGap: 1,
+      }}
+    >
+      <TextField
+        select size="small" label="אירוע" value={eventId ?? "custom"} onChange={(e) => e.target.value !== "custom" && onEvent(e.target.value)}
+        sx={{ minWidth: { xs: "100%", sm: 230 } }}
+      >
+        {events.map((e) => <MenuItem key={e.id} value={e.id}>{e.label}</MenuItem>)}
+        {eventId === null && <MenuItem value="custom">{events.length ? "תקופה שנבחרה בגרירה" : "אין אירוע בשנים שבחרתם"}</MenuItem>}
+      </TextField>
+      <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 2, rowGap: 0.25, fontSize: "0.9rem" }}>
+        <LegendSwatch colors={[ACCENT]}><span><strong>נבחרה:</strong> {rangeLabel(range)}</span></LegendSwatch>
+        <LegendSwatch colors={[PREV]}><span><strong>לפני:</strong> {prev ? rangeLabel(prev) : "אין נתונים"}</span></LegendSwatch>
+      </Box>
+      {country && <Chip size="small" color="primary" variant="outlined" label={country} onDelete={onClearCountry} aria-label={`ביטול הבחירה: ${country}`} />}
+      <Button size="small" startIcon={<RestartAltRounded />} onClick={onReset} disabled={isDefault} sx={{ ms: "auto" }}>איפוס</Button>
     </Box>
   );
 }
 
-/** מספרים מרכזיים על ההשוואה בין שתי התקופות. */
-function Summary({ now, prev, bells, pal }: { now: number; prev: number; bells: Bell[]; pal: Palette }) {
-  const change = prev ? (now / prev - 1) * 100 : 0;
-  const diff = (b: Bell) => b.now - b.prev;
-  const ranked = bells.filter((b) => b.name !== OTHER_LABEL).sort((a, b) => diff(b) - diff(a));
+// ---------- מספרים מרכזיים ----------
+
+function Stats({ changes, totNow, totPrev }: { changes: Change[]; totNow: number; totPrev: number }) {
+  const diff = (c: Change) => c.nNow - c.nPrev;
+  const ranked = [...changes].sort((a, b) => diff(b) - diff(a));
   const up = ranked[0];
   const down = ranked[ranked.length - 1];
-  const points = (b: Bell) => `${isolateLtr(formatSigned(diff(b) * 100))} נק׳ אחוז`;
+  const share = (c: Change) => {
+    const pp = (c.now - c.prev) * 100;
+    return `חלקה מכלל העולים: ${isolateLtr(`${pp >= 0 ? "+" : "−"}${Math.abs(pp).toFixed(1)}`)} נק׳ אחוז`;
+  };
+  const pct = signedPercent(totNow, totPrev);
   return (
     <CardGrid columns={4} mobileColumns={2}>
-      <StatCard label="עולים בתקופה שנבחרה" value={formatNumber(now)} sub={`לעומת ${formatNumber(prev)} בתקופה שלפני`} accent={NEUTRAL} />
-      <StatCard
-        label="שינוי בהיקף העלייה" value={`${formatSigned(change, 0)}%`} accent={NEUTRAL}
-        sub={change >= 0 ? "יותר עולים מבתקופה שלפני" : "פחות עולים מבתקופה שלפני"}
-      />
-      {up && <StatCard label="החלק שגדל הכי הרבה" value={up.name} sub={points(up)} accent={pal.region(up.name).hue} />}
-      {down && <StatCard label="החלק שקטן הכי הרבה" value={down.name} sub={points(down)} accent={pal.region(down.name).hue} />}
+      <StatCard label="עולים בתקופה שנבחרה" value={formatNumber(totNow)} sub={`לעומת ${formatNumber(totPrev)} בתקופה שלפני`} />
+      <StatCard label="שינוי במספר העולים" value={pct ?? "אין השוואה"} sub={totNow >= totPrev ? "יותר עולים מבתקופה שלפני" : "פחות עולים מבתקופה שלפני"} />
+      {up && diff(up) > 0 && <StatCard label="הארץ שגדלה הכי הרבה" value={up.name} sub={`${isolateLtr(signedNumber(diff(up)))} עולים. ${share(up)}`} />}
+      {down && diff(down) < 0 && <StatCard label="הארץ שקטנה הכי הרבה" value={down.name} sub={`${isolateLtr(signedNumber(diff(down)))} עולים. ${share(down)}`} />}
     </CardGrid>
   );
+}
+
+// ---------- 1. מתי? ----------
+
+interface TrendProps {
+  values: number[]; view: Range; range: Range; prev: Range | null; eventId: string | null; win: Range; who: string; isPhone: boolean;
+  onRange: (r: Range) => void; onEvent: (id: string) => void;
+}
+
+function TrendSection({ values, view, range, prev, eventId, win, who, isPhone, onRange, onEvent }: TrendProps) {
+  const option = useMemo(() => trendOption(values, view, range, prev, eventId, isPhone, who), [values, view, range, prev, eventId, isPhone, who]);
+  const onBrush = (p: unknown) => {
+    const c = (p as { areas?: { coordRange?: [number, number] }[] }).areas?.[0]?.coordRange;
+    if (!c) return;
+    // הבחירה בגרירה נשארת בתוך חלון השנים שבסינון
+    const a = Math.max(win[0], Math.round(Math.min(c[0], c[1])));
+    const b = Math.min(win[1], Math.round(Math.max(c[0], c[1])));
+    if (b >= a) onRange([a, b]);
+  };
+  const onClick = (p: unknown) => {
+    const d = p as { seriesName?: string; data?: { id?: string } };
+    if (d.seriesName === "events" && d.data?.id) onEvent(d.data.id);
+  };
+  return (
+    <Section title="1. מתי?">
+      <Chart
+        title={`מספר העולים בכל חודש: ${who}`} option={option} height={isPhone ? 300 : 360} brushX
+        onEvents={{ brushEnd: onBrush, click: onClick }}
+        caption="גררו על התרשים כדי לבחור תקופה, או לחצו על משולש כדי לבחור אירוע."
+      />
+    </Section>
+  );
+}
+
+// ---------- 2. מאיפה? ----------
+
+interface PanelsProps {
+  monthly: ReturnType<typeof buildMonthly>; view: Range; range: Range; prev: Range | null; country: string | null; isPhone: boolean;
+  onCountry: (c: string | undefined) => void;
+}
+
+function PanelsSection({ monthly, view, range, prev, country, isPhone, onCountry }: PanelsProps) {
+  const [free, setFree] = useState(false);
+  const panels = useMemo(() => buildPanels(monthly, view, range, prev, country), [monthly, view, range, prev, country]);
+  const cols = isPhone ? 2 : 4;
+  const height = Math.ceil(panels.length / cols) * (isPhone ? 170 : 190);
+  const option = useMemo(() => panelsOption(panels, view, range, prev, !free, country, cols, height), [panels, view, range, prev, free, country, cols, height]);
+  const onClick = (p: unknown) => {
+    const d = p as { componentType?: string; componentIndex?: number; seriesIndex?: number };
+    const k = d.componentType === "title" ? d.componentIndex : d.seriesIndex;
+    if (k !== undefined) onCountry(panels[k]?.name);
+  };
+  return (
+    <Section
+      title="2. מאיפה?"
+      action={<FormControlLabel control={<Switch size="small" checked={free} onChange={(e) => setFree(e.target.checked)} />} label="סולם נפרד לכל ארץ" sx={{ ms: "auto" }} />}
+    >
+      <Stack spacing={1.5}>
+        {free && <Alert severity="warning">לכל ארץ סולם משלה, ולכן אי אפשר להשוות גבהים בין הלוחות.</Alert>}
+        <Chart
+          title="מספר העולים בכל חודש, לפי ארץ" option={option} height={height}
+          onEvents={{ click: onClick }}
+          caption="האחוז מתחת לשם הוא השינוי לעומת התקופה שלפני; לחיצה על ארץ בוחרת אותה בכל העמוד."
+        />
+      </Stack>
+    </Section>
+  );
+}
+
+// ---------- 3. איפה השתנה? ----------
+
+function MapSection({ changes, country, isPhone, onCountry }: { changes: Change[]; country: string | null; isPhone: boolean; onCountry: (c: string | undefined) => void }) {
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [view, setView] = useState<MapView | null>(null);
+  const viewRef = useRef<MapView | null>(null);
+  useEffect(() => { loadWorld().then(() => setReady(true), () => setFailed(true)); }, []);
+  const { values, missing } = useMemo(() => buildMap(changes), [changes]);
+  const pieces = useMemo(() => mapPieces(values), [values]);
+  // מצב הזום נשמר בין ציורים (בחירת ארץ לא מחזירה את המפה לתצוגה המלאה)
+  const option = useMemo(() => (ready ? worldOption(values, pieces, country, view ?? viewRef.current) : null), [ready, values, pieces, country, view]);
+  const setBoth = (v: MapView | null) => { viewRef.current = v; setView(v); };
+  const events = {
+    click: (p: unknown) => onCountry(countryFromMap((p as { name?: string }).name ?? "")),
+    georoam: (_: unknown, chart?: { getOption: () => unknown }) => {
+      const s = (chart?.getOption() as { series?: { zoom?: number; center?: number[] }[] } | undefined)?.series?.[0];
+      if (s?.zoom !== undefined && s.center) viewRef.current = { zoom: s.zoom, center: s.center };
+    },
+  };
+  const lost = missing.filter((c) => c.nNow + c.nPrev > 0);
+  return (
+    <Section
+      title="3. איפה השתנה?"
+      action={
+        <Stack direction="row" spacing={1} sx={{ ms: "auto" }}>
+          <Button size="small" variant="outlined" startIcon={<ZoomInMapRounded />} onClick={() => setBoth(EUROPE)}>זום לאירופה</Button>
+          <Button size="small" startIcon={<RestartAltRounded />} onClick={() => setBoth(null)}>כל העולם</Button>
+        </Stack>
+      }
+    >
+      <Stack spacing={1.5}>
+        {failed && <StatusMessage severity="error">לא הצלחנו לטעון את גבולות המדינות.</StatusMessage>}
+        {option && (
+          <Chart
+            title="השינוי במספר העולים מכל ארץ: התקופה שנבחרה לעומת התקופה שלפני" option={option} height={isPhone ? 230 : 420}
+            onEvents={events}
+            caption="לחצו על מדינה כדי לבחור אותה בכל העמוד; גלילה מקרבת וגרירה מזיזה."
+          />
+        )}
+        <Box role="list" aria-label="מקרא המפה" sx={{ display: "flex", flexWrap: "wrap", columnGap: 2.5, rowGap: 0.75 }}>
+          {pieces.map((p) => <Box role="listitem" key={p.label}><LegendSwatch colors={[p.color]} width={18}>{p.label}</LegendSwatch></Box>)}
+          <Box role="listitem"><LegendSwatch colors={[NO_OLIM]} width={18}>אין עולים בשתי התקופות</LegendSwatch></Box>
+        </Box>
+        {lost.length > 0 && (
+          <Typography variant="body2" color="textSecondary">
+            לא מוצגים במפה (אין להם גבול נפרד, או שהם כבר לא קיימים):{" "}
+            {lost.map((c) => `${c.name} (${formatNumber(c.nNow)} לעומת ${formatNumber(c.nPrev)})`).join(", ")}.
+          </Typography>
+        )}
+      </Stack>
+    </Section>
+  );
+}
+
+// ---------- 4. מה השתנה? ----------
+
+interface DumbbellProps {
+  changes: Change[]; totNow: number; totPrev: number; country: string | null; isPhone: boolean; onCountry: (c: string | undefined) => void;
+}
+
+function DumbbellSection({ changes, totNow, totPrev, country, isPhone, onCountry }: DumbbellProps) {
+  const [measure, setMeasure] = useState<Measure>("n");
+  const items = useMemo(() => topChanges(changes, totNow, totPrev, country), [changes, totNow, totPrev, country]);
+  const option = useMemo(() => dumbbellOption(items, measure, country, isPhone), [items, measure, country, isPhone]);
+  return (
+    <Section
+      title="4. מה השתנה?"
+      action={
+        <ToggleButtonGroup exclusive size="small" color="primary" aria-label="מה מציגים" value={measure}
+          onChange={(_, v: Measure | null) => v && setMeasure(v)} sx={{ ms: "auto" }}>
+          <ToggleButton value="n">מספר עולים</ToggleButton>
+          <ToggleButton value="share">חלק מכלל העולים</ToggleButton>
+        </ToggleButtonGroup>
+      }
+    >
+      <Chart
+        title={`${TOP} הארצות הגדולות: לפני ואחרי`} option={option} height={90 + items.length * 34}
+        onEvents={{ click: (p: unknown) => onCountry((p as { name?: string }).name) }}
+        caption={measure === "n" ? "ממוין לפי גודל השינוי. המספר בקצה השורה הוא השינוי במספר העולים." : "ממוין לפי גודל השינוי. המספר בקצה השורה הוא השינוי בנקודות אחוז."}
+      />
+    </Section>
+  );
+}
+
+// ---------- 5. סביב האירוע ----------
+
+interface AroundProps {
+  monthly: ReturnType<typeof buildMonthly>; country: string | null; who: string; eventId: string | null; isPhone: boolean; onEvent: (id: string) => void;
+}
+
+function AroundSection({ monthly, country, who, eventId, isPhone, onEvent }: AroundProps) {
+  const lines = useMemo(() => buildAround(monthly, country), [monthly, country]);
+  const option = useMemo(() => aroundOption(lines, eventId, isPhone, who), [lines, eventId, isPhone, who]);
+  const empty = lines.filter((l) => l.values.every((v) => v === null));
+  const cut = lines.filter((l) => l.cut && !empty.includes(l));
+  const onClick = (p: unknown) => {
+    const name = (p as { seriesName?: string }).seriesName;
+    const l = lines.find((x) => x.short === name);
+    if (l && eventsInData(l)) onEvent(l.id);
+  };
+  return (
+    <Section title="5. סביב האירוע">
+      <Stack spacing={1.5}>
+        <Chart
+          title={`מספר העולים בכל חודש, שנה לפני ושנה אחרי כל אירוע: ${who}`} option={option} height={isPhone ? 340 : 400}
+          onEvents={{ click: onClick }}
+          caption="כל קו הוא אירוע. הקו הכחול הוא האירוע שנבחר, ולחיצה על קו אפור בוחרת אותו."
+        />
+        <Notes>
+          {eventId === null && <li>התקופה נבחרה בגרירה, ולכן אף אירוע אינו מודגש.</li>}
+          {cut.length > 0 && <li>קווים קצרים יותר, כי חסרים חודשים בנתונים או בשנים שבסינון: {cut.map((l) => l.short).join(", ")}.</li>}
+          {empty.length > 0 && <li>לא מוצגים, כי אין להם נתונים בשנים שבסינון: {empty.map((l) => l.short).join(", ")}.</li>}
+        </Notes>
+      </Stack>
+    </Section>
+  );
+}
+const eventsInData = (l: { values: (number | null)[] }) => l.values[12] !== null;
+
+// ---------- 6. מי? ----------
+
+function PyramidSection({ rows, range, prev, country, who }: { rows: Oleh[]; range: Range; prev: Range | null; country: string | null; who: string }) {
+  const now = useMemo(() => buildPyramid(rows, range, country), [rows, range, country]);
+  const prevPyr = useMemo(() => (prev ? buildPyramid(rows, prev, country) : null), [rows, prev, country]);
+  const option = useMemo(() => pyramidOption(now, prevPyr), [now, prevPyr]);
+  const small = now.n < MIN_STABLE || (prevPyr !== null && prevPyr.n < MIN_STABLE);
+  return (
+    <Section title="6. מי?">
+      <Stack spacing={1.5}>
+        {small && (
+          <Alert severity="warning">
+            יש רק {formatNumber(now.n)} עולים בתקופה שנבחרה{prevPyr ? ` ו-${formatNumber(prevPyr.n)} בתקופה שלפני` : ""}. עם פחות מ-{MIN_STABLE} עולים ההתפלגות לא יציבה.
+          </Alert>
+        )}
+        <Chart
+          title={`גיל ומין: ${who}`} option={option} height={500}
+          caption={prevPyr ? "אחוז מכלל העולים בכל תקופה: כחול לתקופה שנבחרה, מסגרת אפורה לתקופה שלפני." : "אחוז מכלל העולים בתקופה שנבחרה."}
+        />
+      </Stack>
+    </Section>
+  );
+}
+
+function Notes({ children }: { children: ReactNode }) {
+  const items = (Array.isArray(children) ? children : [children]).filter(Boolean);
+  if (items.length === 0) return null;
+  return <Typography component="ul" variant="body2" color="textSecondary" sx={{ m: 0, ps: 2.5 }}>{items}</Typography>;
 }
