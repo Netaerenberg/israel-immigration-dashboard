@@ -120,7 +120,7 @@ export function timeOption(all: number[], panels: Panel[], view: Range, range: R
     toolbox: { show: false },
     title: [
       { text: "כלל העולים", subtext: totalChange ? embedRtl(`${formatNumber(totNow)} עולים${isPhone ? "" : " בתקופה שנבחרה"} (${isolateLtr(totalChange)})`) : "",
-        left: "99%", top: 0, textAlign: "right" as const, itemGap: 2,
+        left: "97%", top: 0, textAlign: "right" as const, itemGap: 2,
         textStyle: { fontSize: 15, fontWeight: 700, color: TEXT }, subtextStyle: { fontSize: 12, color: TEXT_MUTED } },
       ...panels.map((p, k) => {
         const { col, row } = pos(k);
