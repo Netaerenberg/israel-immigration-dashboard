@@ -240,8 +240,8 @@ export const tableHeight = (rows: number) => HEAD_H + rows * ROW_H + 8;
 export function tableOption(items: Change[], series: number[][], view: Range, range: Range, ref: Range | null,
   selected: string | null, isPhone: boolean): EChartsOption {
   const col = isPhone
-    ? { name: "1%", prev: null, now: "40%", diff: "62%", spark: { left: "1%", width: "34%" } }
-    : { name: "1%", prev: "24%", now: "36%", diff: "50%", spark: { left: "1%", width: "42%" } };
+    ? { name: "1%", prev: null, now: "36%", diff: "56%", spark: { left: "1%", width: "22%" } }
+    : { name: "1%", prev: "22%", now: "34%", diff: "47%", spark: { left: "1%", width: "32%" } };
   const dim = (c: Change) => selected !== null && c.name !== selected;
   const y = (i: number) => HEAD_H + i * ROW_H;
   const text = (t: string, right: string, top: number, style: Record<string, unknown> = {}, info?: string) => ({
@@ -268,7 +268,7 @@ export function tableOption(items: Change[], series: number[][], view: Range, ra
         text(c.name, col.name, top, st, c.name),
         ...(col.prev ? [text(formatNumber(c.nPrev), col.prev, top, st, c.name)] : []),
         text(formatNumber(c.nNow), col.now, top, st, c.name),
-        text(isPhone || !pct ? signedNumber(d) : `${signedNumber(d)}  (${pct})`, col.diff, top,
+        text(isolateLtr(isPhone || !pct ? signedNumber(d) : `${signedNumber(d)}  (${pct})`), col.diff, top,
           { ...st, fill: dim(c) ? AXIS : d >= 0 ? TEXT : TEXT_MUTED, fontWeight: "bold" }, c.name),
       ];
     }),
