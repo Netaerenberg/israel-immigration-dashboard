@@ -1,14 +1,14 @@
 // שאלת משנה 3: היקף העלייה מכל ארץ והרכב הגיל והמין של העולים לאורך זמן, סביב אירועים עולמיים.
 // אחראית: נטע. הממשק בקובץ הזה, הנתונים והתרשימים ב-src/pages/q3/.
 //
-// מבנה העמוד (פירוט ונימוקים בדו"ח, פרק 3):
+// מבנה העמוד (פירוט ונימוקים בדו"ח, פרק 3). ארבעה תרשימים, לפי "סקירה קודם, אחר כך סינון ופרטים לפי דרישה":
 // סרגל דביק: האירוע (או התקופה שנבחרה בגרירה) והתקופה שלפניה, באותו אורך. משותף לכל התרשימים.
-// 1. מתי?        שטח של מספר העולים בכל חודש, עם בחירת תקופה בגרירה ואירועים כסימנים על הציר.
-// 2. מאיפה?      מכפלות קטנות: קו לכל אחת מ-6 הארצות הגדולות ו"אחר", על ציר זמן משותף,
-//                ומעל כל לוח מספר העולים והחלק מכלל העולים, עכשיו ולפני.
-// 3. מפה:        מספר העולים מכל ארץ בתקופה שנבחרה. השינוי בריחוף ובלחיצה.
-// 4. מי?          עקומות גיל לגברים ולנשים: התקופה שנבחרה מול התקופה שלפני.
-// לחיצה על ארץ (בלוחות או במפה) בוחרת אותה בכל העמוד.
+// 1. מתי ומאיפה? סקירה ופירוט: כלל העולים בכל חודש (גרירה בוחרת תקופה, משולש בוחר אירוע), ומתחתיו לוחות
+//                מקושרים לכל ארץ גדולה על אותו ציר זמן, עם מספר העולים והחלק מכלל העולים עכשיו ולפני.
+// 2. על המפה:    מספר העולים מכל ארץ בתקופה שנבחרה. השינוי בריחוף ובלחיצה.
+// 3. מה השתנה?  טבלה ממוינת לפי השינוי, עם קו מגמה קטן בכל שורה.
+// 4. מי?          עקומות גיל לגברים ולנשים: התקופה שנבחרה מול התקופה שלפני, על אותו ציר.
+// לחיצה על ארץ (בלוחות, במפה או בטבלה) בוחרת אותה בכל העמוד.
 // העמוד הקודם (עמודות חודשיות, משקולות ופירמידה) הוא חלופה ב' בדו"ח.
 //
 // צבע: כחול = התקופה שנבחרה, אפור = התקופה שלפני וכל ההקשר. ארצות מזוהות לפי מיקום ושם, לא לפי צבע.
@@ -33,12 +33,12 @@ import { formatNumber, formatYears, isolateLtr } from "../lib/format";
 import { OTHER_LABEL } from "../lib/theme";
 import type { Oleh } from "../lib/types";
 import {
-  MIN_STABLE, buildAges, buildChanges, buildMap, buildMonthly, buildPanels, seriesOf, type Change,
+  MIN_STABLE, buildAges, buildChanges, buildMap, buildMonthly, buildPanels, seriesOf, topMovers, type Change,
 } from "./q3/data";
 import { loadWorld } from "./q3/geo";
 import {
-  ACCENT, EUROPE, MAP_PIECES, NO_OLIM, PREV, ageOption, countryFromMap, panelsOption, signedNumber, signedPercent, trendOption,
-  worldOption, type MapView,
+  ACCENT, EUROPE, MAP_PIECES, NO_OLIM, PREV, ageOption, countryFromMap, signedNumber, signedPercent, tableHeight, tableOption,
+  timeLayout, timeOption, worldOption, type MapView,
 } from "./q3/options";
 import {
   Q3_EVENTS, before, defaultRange, eventRange, eventsIn, monthIndex, rangeAfterChange, rangeLabel, windowOf, type Range,
@@ -48,6 +48,7 @@ const QUESTION =
   "כיצד השתנו היקף העלייה מכל ארץ מוצא והרכב הגיל והמין של העולים בשנים 2015-2025, סביב אירועים עולמיים מרכזיים?";
 
 const inR = (i: number, r: Range | null) => r !== null && i >= r[0] && i <= r[1];
+const sumAll = (a: number[], r: Range) => a.slice(r[0], r[1] + 1).reduce((t, v) => t + v, 0);
 
 export default function Q3Trends() {
   // פאנל הסינון זהה לשאר העמודים. השנים שנבחרו קובעות את חלון הזמן ואת האירועים שאפשר לבחור.
@@ -71,8 +72,8 @@ export default function Q3Trends() {
   const guide = (
     <PageGuide
       steps={[
-        <><strong>בוחרים אירוע</strong> בסרגל שמעל התרשימים, או לוחצים על משולש בתרשים 1. אפשר גם לגרור על תרשים 1 כדי לבחור תקופה.</>,
-        <><strong>לוחצים על ארץ</strong> בלוחות או במפה, כדי לראות אותה בכל העמוד. לחיצה נוספת מבטלת.</>,
+        <><strong>בוחרים אירוע</strong> בסרגל שמעל התרשימים, או לוחצים על משולש בלוח העליון של תרשים 1. אפשר גם לגרור עליו כדי לבחור תקופה.</>,
+        <><strong>לוחצים על ארץ</strong> בלוחות, במפה או בטבלה, כדי לראות אותה בכל העמוד. לחיצה נוספת מבטלת.</>,
         <><strong>מסננים</strong> שנים, מין וגיל בפאנל הסינון. השנים שבחרתם: {formatYears(years)}.</>,
       ]}
       notes={[
@@ -137,14 +138,14 @@ function Q3Body({ rows, win, range, onRange, country, onCountry, onReset }: Body
       <EventBar win={win} range={range} prev={ref} eventId={eventId} onEvent={chooseEvent} country={known}
         onClearCountry={() => onCountry(null)} onReset={onReset} />
       {changes ? <Stats changes={changes.list} totNow={changes.totNow} totPrev={changes.totPrev} />
-        : <StatusMessage>לתקופה הזו אין תקופה קודמת באותו אורך, כי הנתונים מתחילים בינואר 2015. בחרו אירוע מאוחר יותר או גררו על תרשים 1.</StatusMessage>}
+        : <StatusMessage>לתקופה הזו אין תקופה קודמת באותו אורך, כי הנתונים מתחילים בינואר 2015. בחרו אירוע מאוחר יותר או גררו על הלוח העליון.</StatusMessage>}
 
-      <TrendSection values={seriesOf(monthly, known)} view={view} range={range} prev={ref} eventId={eventId} win={win}
-        who={who} isPhone={isPhone} onRange={onRange} onEvent={chooseEvent} />
-      <PanelsSection monthly={monthly} view={view} range={range} prev={ref} country={known} isPhone={isPhone} onCountry={toggle}
-        totNow={changes?.totNow ?? 0} totPrev={changes?.totPrev ?? 0} />
+      <TimeSection monthly={monthly} view={view} range={range} prev={ref} eventId={eventId} win={win} country={known} isPhone={isPhone}
+        totNow={changes?.totNow ?? sumAll(monthly.all, range)} totPrev={changes?.totPrev ?? 0} onRange={onRange} onEvent={chooseEvent} onCountry={toggle} />
       <MapSection changes={changes?.list ?? buildChanges(monthly, range, range).list.map((c) => ({ ...c, nPrev: 0, prev: 0 }))}
         hasPrev={changes !== null} country={known} isPhone={isPhone} onCountry={toggle} />
+      {changes ? <TableSection changes={changes.list} monthly={monthly} view={view} range={range} prev={ref} country={known} isPhone={isPhone} onCountry={toggle} />
+        : <Section title="3. מה השתנה?"><StatusMessage>אין תקופה קודמת להשוואה.</StatusMessage></Section>}
       <AgeSection rows={rows} range={range} prev={ref} country={known} who={who} isPhone={isPhone} />
     </>
   );
@@ -215,15 +216,22 @@ function Stats({ changes, totNow, totPrev }: { changes: Change[]; totNow: number
   );
 }
 
-// ---------- 1. מתי? ----------
+// ---------- 1. מתי ומאיפה? ----------
 
-interface TrendProps {
-  values: number[]; view: Range; range: Range; prev: Range | null; eventId: string | null; win: Range; who: string; isPhone: boolean;
-  onRange: (r: Range) => void; onEvent: (id: string) => void;
+interface TimeProps {
+  monthly: ReturnType<typeof buildMonthly>; view: Range; range: Range; prev: Range | null; eventId: string | null; win: Range;
+  country: string | null; isPhone: boolean; totNow: number; totPrev: number;
+  onRange: (r: Range) => void; onEvent: (id: string) => void; onCountry: (c: string | undefined) => void;
 }
 
-function TrendSection({ values, view, range, prev, eventId, win, who, isPhone, onRange, onEvent }: TrendProps) {
-  const option = useMemo(() => trendOption(values, view, range, prev, eventId, isPhone, who), [values, view, range, prev, eventId, isPhone, who]);
+function TimeSection({ monthly, view, range, prev, eventId, win, country, isPhone, totNow, totPrev, onRange, onEvent, onCountry }: TimeProps) {
+  const [free, setFree] = useState(false);
+  const panels = useMemo(() => buildPanels(monthly, view, range, prev, country), [monthly, view, range, prev, country]);
+  const { height } = timeLayout(panels.length, isPhone);
+  const option = useMemo(
+    () => timeOption(monthly.all, panels, view, range, prev, eventId, !free, country, isPhone, totNow, totPrev),
+    [monthly, panels, view, range, prev, eventId, free, country, isPhone, totNow, totPrev],
+  );
   const onBrush = (p: unknown) => {
     const c = (p as { areas?: { coordRange?: [number, number] }[] }).areas?.[0]?.coordRange;
     if (!c) return;
@@ -233,58 +241,30 @@ function TrendSection({ values, view, range, prev, eventId, win, who, isPhone, o
     if (b >= a) onRange([a, b]);
   };
   const onClick = (p: unknown) => {
-    const d = p as { seriesName?: string; data?: { id?: string } };
-    if (d.seriesName === "events" && d.data?.id) onEvent(d.data.id);
-  };
-  return (
-    <Section title="1. מתי?">
-      <Chart
-        title={`מספר העולים בכל חודש: ${who}`} option={option} height={isPhone ? 300 : 360} brushX
-        onEvents={{ brushEnd: onBrush, click: onClick }}
-        caption="גררו על התרשים כדי לבחור תקופה, או לחצו על משולש כדי לבחור אירוע."
-      />
-    </Section>
-  );
-}
-
-// ---------- 2. מאיפה? ----------
-
-interface PanelsProps {
-  monthly: ReturnType<typeof buildMonthly>; view: Range; range: Range; prev: Range | null; country: string | null; isPhone: boolean;
-  onCountry: (c: string | undefined) => void;
-  totNow: number; totPrev: number;
-}
-
-function PanelsSection({ monthly, view, range, prev, country, isPhone, onCountry, totNow, totPrev }: PanelsProps) {
-  const [free, setFree] = useState(false);
-  const panels = useMemo(() => buildPanels(monthly, view, range, prev, country), [monthly, view, range, prev, country]);
-  const cols = isPhone ? 2 : 4;
-  const height = Math.ceil(panels.length / cols) * (isPhone ? 200 : 215);
-  const option = useMemo(() => panelsOption(panels, view, range, prev, !free, country, cols, height, totNow, totPrev),
-    [panels, view, range, prev, free, country, cols, height, totNow, totPrev]);
-  const onClick = (p: unknown) => {
-    const d = p as { componentType?: string; componentIndex?: number; seriesIndex?: number };
+    const d = p as { componentType?: string; componentIndex?: number; seriesIndex?: number; seriesName?: string; data?: { id?: string } };
+    if (d.seriesName === "events" && d.data?.id) return onEvent(d.data.id);
+    // כותרת 0 וסדרה 0 הן לוח כלל העולים
     const k = d.componentType === "title" ? d.componentIndex : d.seriesIndex;
-    if (k !== undefined) onCountry(panels[k]?.name);
+    if (k !== undefined && k > 0) onCountry(panels[k - 1]?.name);
   };
   return (
     <Section
-      title="2. מאיפה?"
+      title="1. מתי ומאיפה?"
       action={<FormControlLabel control={<Switch size="small" checked={free} onChange={(e) => setFree(e.target.checked)} />} label="סולם נפרד לכל ארץ" sx={{ ms: "auto" }} />}
     >
       <Stack spacing={1.5}>
-        {free && <Alert severity="warning">לכל ארץ סולם משלה, ולכן אי אפשר להשוות גבהים בין הלוחות.</Alert>}
+        {free && <Alert severity="warning">לכל ארץ סולם משלה, ולכן אי אפשר להשוות גבהים בין הלוחות של הארצות.</Alert>}
         <Chart
-          title="מספר העולים בכל חודש, לפי ארץ" option={option} height={height}
-          onEvents={{ click: onClick }}
-          caption="מתחת לשם: כמה עולים הגיעו בתקופה שנבחרה, ומה חלקם מכלל העולים עכשיו ולפני. לחיצה על ארץ בוחרת אותה בכל העמוד."
+          title="מספר העולים בכל חודש: כלל העולים, ומתחת לכל ארץ גדולה" option={option} height={height} brushX
+          onEvents={{ brushEnd: onBrush, click: onClick }}
+          caption="גררו על הלוח העליון כדי לבחור תקופה, או לחצו על משולש כדי לבחור אירוע; לחיצה על ארץ בוחרת אותה בכל העמוד."
         />
       </Stack>
     </Section>
   );
 }
 
-// ---------- 3. מאיפה על המפה? ----------
+// ---------- 2. על המפה ----------
 
 interface MapProps { changes: Change[]; hasPrev: boolean; country: string | null; isPhone: boolean; onCountry: (c: string | undefined) => void }
 
@@ -311,7 +291,7 @@ function MapSection({ changes, hasPrev, country, isPhone, onCountry }: MapProps)
   const pct = sel ? signedPercent(sel.nNow, sel.nPrev) : null;
   return (
     <Section
-      title="3. על המפה"
+      title="2. על המפה"
       action={
         <Stack direction="row" spacing={1} sx={{ ms: "auto" }}>
           <Button size="small" variant="outlined" startIcon={<ZoomInMapRounded />} onClick={() => setBoth(EUROPE)}>זום לאירופה</Button>
@@ -345,6 +325,34 @@ function MapSection({ changes, hasPrev, country, isPhone, onCountry }: MapProps)
           </Typography>
         )}
       </Stack>
+    </Section>
+  );
+}
+
+// ---------- 3. מה השתנה? ----------
+
+interface TableProps {
+  changes: Change[]; monthly: ReturnType<typeof buildMonthly>; view: Range; range: Range; prev: Range | null; country: string | null;
+  isPhone: boolean; onCountry: (c: string | undefined) => void;
+}
+
+function TableSection({ changes, monthly, view, range, prev, country, isPhone, onCountry }: TableProps) {
+  const items = useMemo(() => topMovers(changes, country), [changes, country]);
+  const option = useMemo(
+    () => tableOption(items, items.map((c) => seriesOf(monthly, c.name)), view, range, prev, country, isPhone),
+    [items, monthly, view, range, prev, country, isPhone],
+  );
+  const onClick = (p: unknown) => {
+    const d = p as { componentType?: string; info?: string; seriesName?: string };
+    onCountry(d.componentType === "graphic" ? d.info : d.seriesName);
+  };
+  return (
+    <Section title="3. מה השתנה?">
+      <Chart
+        title="10 הארצות שהשתנו הכי הרבה, מהעלייה הגדולה לירידה הגדולה" option={option} height={tableHeight(items.length)}
+        onEvents={{ click: onClick }}
+        caption="המספרים הם עולים בכל תקופה. קו המגמה מראה את הצורה לאורך זמן (לכל שורה סולם משלה), והחלק הכחול הוא התקופה שנבחרה."
+      />
     </Section>
   );
 }

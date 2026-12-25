@@ -79,6 +79,15 @@ export function buildChanges(m: Monthly, range: Range, ref: Range): { list: Chan
   return { list, totNow, totPrev };
 }
 
+/** 10 הארצות שהשתנו הכי הרבה (במספר העולים, לשני הכיוונים), והארץ שנבחרה אם אינה ביניהן. ממוינות מהעלייה הגדולה לירידה הגדולה. */
+export function topMovers(list: Change[], selected: string | null, n = 10): Change[] {
+  const d = (c: Change) => c.nNow - c.nPrev;
+  const top = [...list].sort((a, b) => Math.abs(d(b)) - Math.abs(d(a))).slice(0, n);
+  const sel = list.find((c) => c.name === selected);
+  if (sel && !top.includes(sel)) top.push(sel);
+  return top.sort((a, b) => d(b) - d(a));
+}
+
 // ---------- מפה ----------
 
 export interface MapValue { name: string; country: string; diff: number; nNow: number; nPrev: number }

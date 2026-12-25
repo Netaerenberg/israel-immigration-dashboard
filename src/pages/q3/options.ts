@@ -3,7 +3,7 @@
 import type { EChartsOption } from "echarts";
 import { embedRtl, formatNumber, isolateLtr, rtlTooltip } from "../../lib/format";
 import { AXIS, CATEGORICAL, GRID, SEQUENTIAL, OTHER_LABEL, TEXT, TEXT_MUTED, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import { AGE_BANDS, type MapValue, type Panel } from "./data";
+import { AGE_BANDS, type Change, type MapValue, type Panel } from "./data";
 import { WORLD_MAP, fromMap } from "./geo";
 import { Q3_EVENTS, monthIndex, monthLabel, type Range } from "./periods";
 
@@ -58,59 +58,7 @@ function timeAxis(view: Range, yearsStep: number, name = "", fontSize = 13, offs
   };
 }
 
-// ---------- 1. מתי? ----------
-
-export function trendOption(values: number[], view: Range, range: Range, ref: Range | null, eventId: string | null,
-  isPhone: boolean, who: string): EChartsOption {
-  const data = values.map((v, i) => [i, v]).filter(([i]) => i >= view[0] && i <= view[1]);
-  const visible = Q3_EVENTS.filter((e) => { const i = monthIndex(e.year, e.month); return i >= view[0] && i <= view[1]; });
-  const chosen = visible.find((e) => e.id === eventId);
-  const others = visible.filter((e) => e.id !== eventId);
-  return {
-    ...baseOption(),
-    animationDuration: 250, animationDurationUpdate: 250,
-    legend: { show: false },
-    tooltip: { ...tooltipBase(), trigger: "axis", axisPointer: { type: "line", lineStyle: { color: AXIS } },
-      formatter: (p: unknown) => {
-        const arr = (p as { seriesIndex: number; value: number[] }[]).filter((x) => x.seriesIndex === 0);
-        if (!arr.length) return "";
-        const [i, v] = arr[0].value;
-        const ev = Q3_EVENTS.find((e) => monthIndex(e.year, e.month) === i);
-        return rtlTooltip(`<b>${monthLabel(i)}</b><br/>${who}: ${formatNumber(v)} עולים${ev ? `<br/>אירוע: ${ev.label}` : ""}`);
-      } },
-    grid: { left: 64, right: isPhone ? 12 : 24, top: 40, bottom: 52, containLabel: true },
-    brush: { xAxisIndex: 0, brushType: "lineX", brushMode: "single", throttleType: "debounce", throttleDelay: 300,
-      brushStyle: { color: "rgba(31,41,51,0.10)", borderColor: TEXT }, outOfBrush: { colorAlpha: 1 } },
-    toolbox: { show: false },
-    visualMap: periodVisual(range, 0),
-    xAxis: timeAxis(view, isPhone ? 2 : 1, "חודש העלייה"),
-    yAxis: { ...yAxisBase("עולים בחודש"), type: "value", min: 0, nameGap: 56,
-      axisLabel: { color: TEXT, formatter: (v: number) => formatNumber(v) } },
-    series: [
-      {
-        type: "line", data, showSymbol: false, lineStyle: { width: 2 }, areaStyle: { opacity: 0.22 },
-        markArea: bands(range, ref, !isPhone),
-        // רק האירוע שנבחר מקבל קו מלא ושם
-        markLine: chosen ? { symbol: "none", silent: true, animation: false,
-          lineStyle: { type: "solid", color: TEXT, width: 1.5 },
-          label: { formatter: embedRtl(chosen.short), position: "end", color: TEXT, fontSize: 13, fontWeight: "bold" },
-          data: [{ xAxis: monthIndex(chosen.year, chosen.month) }] } : undefined,
-        z: 2,
-      },
-      {
-        // שאר האירועים: סימנים קטנים על הציר. לחיצה בוחרת את האירוע
-        type: "scatter", name: "events", symbol: "triangle", symbolSize: 12, symbolOffset: [0, -6], cursor: "pointer",
-        data: others.map((e) => ({ value: [monthIndex(e.year, e.month), 0], id: e.id, name: e.label })),
-        itemStyle: { color: TEXT_MUTED, borderColor: "#fff", borderWidth: 1 },
-        emphasis: { scale: 1.4, itemStyle: { color: TEXT } },
-        tooltip: { trigger: "item", formatter: (p: unknown) => rtlTooltip(`<b>${(p as { name: string }).name}</b><br/>לחצו כדי לבחור`) },
-        z: 5,
-      },
-    ],
-  } as EChartsOption;
-}
-
-// ---------- 2. מאיפה? ----------
+// ---------- 1. מתי ומאיפה? ----------
 
 /** מעגל כלפי מעלה למספר עגול (1, 2, 2.5, 5 כפול חזקה של 10), כדי שהתווית העליונה בציר תהיה עגולה. */
 const niceCeil = (x: number) => {
@@ -118,65 +66,118 @@ const niceCeil = (x: number) => {
   return ([1, 2, 2.5, 5, 10].find((m) => m * p >= x) ?? 10) * p;
 };
 
-export function panelsOption(panels: Panel[], view: Range, range: Range, ref: Range | null, shared: boolean,
-  selected: string | null, cols: number, height: number, totNow: number, totPrev: number): EChartsOption {
-  const rows = Math.ceil(panels.length / cols);
+/** גובה לוח הסקירה (כלל העולים) וגובה כל שורת לוחות של ארצות, בפיקסלים. */
+export const timeLayout = (panels: number, isPhone: boolean) => {
+  const cols = isPhone ? 2 : 4;
+  const top = isPhone ? 230 : 250;
+  const cellH = isPhone ? 200 : 210;
+  return { cols, top, cellH, height: top + Math.ceil(panels / cols) * cellH };
+};
+
+/**
+ * סקירה ופירוט (Overview + detail) בתרשים אחד, עם לוחות מקושרים (Linked small multiples):
+ * למעלה, לרוחב כל התרשים, מספר כלל העולים בכל חודש: גוררים עליו כדי לבחור תקופה, ומשולש על הציר בוחר אירוע.
+ * מתחתיו לוח קטן לכל אחת מהארצות הגדולות, על אותו ציר זמן. ריחוף על חודש מסמן אותו בכל הלוחות יחד.
+ */
+export function timeOption(all: number[], panels: Panel[], view: Range, range: Range, ref: Range | null, eventId: string | null,
+  shared: boolean, selected: string | null, isPhone: boolean, totNow: number, totPrev: number): EChartsOption {
+  const { cols, top: y0, cellH } = timeLayout(panels.length, isPhone);
   const max = niceCeil(Math.max(1, ...panels.map((p) => Math.max(...p.values.slice(view[0], view[1] + 1)))));
   const cellW = 100 / cols;
-  const cellH = height / rows; // בפיקסלים
   // סדר קריאה מימין לשמאל: הלוח הראשון בפינה הימנית העליונה
   const pos = (k: number) => ({ col: cols - 1 - (k % cols), row: Math.floor(k / cols) });
   const dim = (p: Panel) => selected !== null && p.name !== selected;
-  // מתחת לשם: מספר העולים בתקופה שנבחרה והשינוי, והחלק מכלל העולים עכשיו ולפני
   const pct = (n: number, tot: number) => `${tot ? ((n / tot) * 100).toFixed(1) : "0.0"}%`;
+  // מתחת לשם: מספר העולים בתקופה שנבחרה והשינוי, והחלק מכלל העולים עכשיו ולפני
   const lines = (p: Panel) => {
     if (!ref) return `${formatNumber(p.now)} עולים`;
     const c = signedPercent(p.now, p.prev);
     return `${formatNumber(p.now)} עולים${c ? ` (${isolateLtr(c)})` : ""}\n${isolateLtr(pct(p.now, totNow))} מכלל העולים (היה ${isolateLtr(pct(p.prev, totPrev))})`;
   };
+  const visible = Q3_EVENTS.filter((e) => { const i = monthIndex(e.year, e.month); return i >= view[0] && i <= view[1]; });
+  const chosen = visible.find((e) => e.id === eventId);
+  const others = visible.filter((e) => e.id !== eventId);
+  const totalChange = ref ? signedPercent(totNow, totPrev) : null;
+  const inView = (v: number[]) => v.map((x, i) => [i, x]).filter(([i]) => i >= view[0] && i <= view[1]);
+  const n = panels.length;
 
   return {
     ...baseOption(),
     animationDuration: 250, animationDurationUpdate: 250,
     legend: { show: false },
-    tooltip: { ...tooltipBase(), trigger: "axis", axisPointer: { type: "line", lineStyle: { color: AXIS } },
+    axisPointer: { link: [{ xAxisIndex: "all" }], lineStyle: { color: AXIS } },
+    tooltip: { ...tooltipBase(), trigger: "axis", axisPointer: { type: "line" },
       formatter: (p: unknown) => {
-        const arr = p as { seriesIndex: number; value: number[] }[];
+        const arr = (p as { seriesIndex: number; seriesName: string; value: number[] }[]).filter((x) => x.seriesName !== "events");
         if (!arr.length) return "";
-        const panel = panels[arr[0].seriesIndex];
         const [i, v] = arr[0].value;
-        return rtlTooltip(`<b>${panel.name}</b><br/>${monthLabel(i)}: ${formatNumber(v)} עולים`);
+        const name = arr[0].seriesIndex === 0 ? "כלל העולים" : panels[arr[0].seriesIndex - 1].name;
+        const ev = arr[0].seriesIndex === 0 ? Q3_EVENTS.find((e) => monthIndex(e.year, e.month) === i) : undefined;
+        return rtlTooltip(`<b>${name}</b><br/>${monthLabel(i)}: ${formatNumber(v)} עולים${ev ? `<br/>אירוע: ${ev.label}` : ""}`);
       } },
-    title: panels.map((p, k) => {
-      const { col, row } = pos(k);
-      return {
-        text: p.name, subtext: embedRtl(lines(p)).replace("\n", "\u202C\n\u202B"), triggerEvent: p.name !== OTHER_LABEL,
-        left: `${(col + 1) * cellW - 1.5}%`, top: row * cellH + 4, textAlign: "right" as const, itemGap: 2,
-        textStyle: { fontSize: 14, fontWeight: p.name === selected ? 800 : 600, color: dim(p) ? AXIS : TEXT },
-        subtextStyle: { fontSize: cols > 2 ? 12 : 11, lineHeight: 16, color: dim(p) ? AXIS : TEXT_MUTED },
-      };
-    }),
-    visualMap: periodVisual(range, panels.map((_, k) => k)),
-    grid: panels.map((_, k) => {
-      const { col, row } = pos(k);
-      return { left: `${col * cellW + 3.5}%`, width: `${cellW - 5}%`, top: row * cellH + 76, height: cellH - 76 - 30, containLabel: false };
-    }),
-    // בטלפון התוויות לא בקצוות, כדי שלא ייגעו בתוויות של הלוח הסמוך
-    xAxis: panels.map((_, k) => ({ ...timeAxis(view, cols > 2 ? 3 : 4, "", 12, cols > 2 ? 0 : 1), gridIndex: k })),
-    yAxis: panels.map((p, k) => ({
-      type: "value" as const, gridIndex: k, min: 0, max: shared ? max : undefined, splitNumber: 2,
-      axisLabel: { color: TEXT_MUTED, fontSize: 11, formatter: (v: number) => formatNumber(v) },
-      splitLine: { lineStyle: { color: GRID } }, axisLine: { show: false },
-      ...(dim(p) ? { axisLabel: { color: AXIS, fontSize: 11, formatter: (v: number) => formatNumber(v) } } : {}),
-    })),
-    series: panels.map((p, k) => ({
-      type: "line" as const, xAxisIndex: k, yAxisIndex: k, name: p.name, showSymbol: false, triggerLineEvent: true,
-      cursor: p.name === OTHER_LABEL ? "default" : "pointer",
-      data: p.values.map((v, i) => [i, v]).filter(([i]) => i >= view[0] && i <= view[1]),
-      lineStyle: { width: p.name === selected ? 2.5 : 1.5, opacity: dim(p) ? DIM : 1 },
-      areaStyle: { opacity: dim(p) ? 0.08 : 0.22 },
-      markArea: bands(range, ref, false),
-    })),
+    brush: { xAxisIndex: 0, brushType: "lineX", brushMode: "single", throttleType: "debounce", throttleDelay: 300,
+      brushStyle: { color: "rgba(31,41,51,0.10)", borderColor: TEXT }, outOfBrush: { colorAlpha: 1 } },
+    toolbox: { show: false },
+    title: [
+      { text: "כלל העולים", subtext: totalChange ? embedRtl(`${formatNumber(totNow)} עולים${isPhone ? "" : " בתקופה שנבחרה"} (${isolateLtr(totalChange)})`) : "",
+        left: "99%", top: 0, textAlign: "right" as const, itemGap: 2,
+        textStyle: { fontSize: 15, fontWeight: 700, color: TEXT }, subtextStyle: { fontSize: 12, color: TEXT_MUTED } },
+      ...panels.map((p, k) => {
+        const { col, row } = pos(k);
+        return {
+          text: p.name, subtext: embedRtl(lines(p)).replace("\n", "\u202C\n\u202B"), triggerEvent: p.name !== OTHER_LABEL,
+          left: `${(col + 1) * cellW - 1.5}%`, top: y0 + row * cellH + 4, textAlign: "right" as const, itemGap: 2,
+          textStyle: { fontSize: 14, fontWeight: p.name === selected ? 800 : 600, color: dim(p) ? AXIS : TEXT },
+          subtextStyle: { fontSize: cols > 2 ? 12 : 11, lineHeight: 16, color: dim(p) ? AXIS : TEXT_MUTED },
+        };
+      }),
+    ],
+    visualMap: periodVisual(range, Array.from({ length: n + 1 }, (_, k) => k)),
+    grid: [
+      { left: 64, right: 12, top: 66, height: y0 - 66 - 56 },
+      ...panels.map((_, k) => {
+        const { col, row } = pos(k);
+        return { left: `${col * cellW + 3.5}%`, width: `${cellW - 5}%`, top: y0 + row * cellH + 76, height: cellH - 76 - 30 };
+      }),
+    ],
+    xAxis: [
+      { ...timeAxis(view, isPhone ? 2 : 1), gridIndex: 0 },
+      // בטלפון התוויות לא בקצוות, כדי שלא ייגעו בתוויות של הלוח הסמוך
+      ...panels.map((_, k) => ({ ...timeAxis(view, cols > 2 ? 3 : 4, "", 12, cols > 2 ? 0 : 1), gridIndex: k + 1 })),
+    ],
+    yAxis: [
+      { ...yAxisBase("עולים בחודש"), type: "value" as const, gridIndex: 0, min: 0, nameGap: 50, splitNumber: 3,
+        axisLabel: { color: TEXT, fontSize: 12, formatter: (v: number) => formatNumber(v) } },
+      ...panels.map((p, k) => ({
+        type: "value" as const, gridIndex: k + 1, min: 0, max: shared ? max : undefined, splitNumber: 2,
+        axisLabel: { color: dim(p) ? AXIS : TEXT_MUTED, fontSize: 11, formatter: (v: number) => formatNumber(v) },
+        splitLine: { lineStyle: { color: GRID } }, axisLine: { show: false },
+      })),
+    ],
+    series: [
+      {
+        type: "line" as const, name: "all", xAxisIndex: 0, yAxisIndex: 0, data: inView(all), showSymbol: false,
+        lineStyle: { width: 2 }, areaStyle: { opacity: 0.22 }, markArea: bands(range, ref, !isPhone),
+        // רק האירוע שנבחר מקבל קו מלא ושם
+        markLine: chosen ? { symbol: "none", silent: true, animation: false, lineStyle: { type: "solid" as const, color: TEXT, width: 1.5 },
+          label: { formatter: embedRtl(chosen.short), position: "end" as const, color: TEXT, fontSize: 13, fontWeight: "bold" as const },
+          data: [{ xAxis: monthIndex(chosen.year, chosen.month) }] } : undefined,
+      },
+      ...panels.map((p, k) => ({
+        type: "line" as const, xAxisIndex: k + 1, yAxisIndex: k + 1, name: p.name, showSymbol: false, triggerLineEvent: true,
+        cursor: p.name === OTHER_LABEL ? "default" : "pointer", data: inView(p.values),
+        lineStyle: { width: p.name === selected ? 2.5 : 1.5, opacity: dim(p) ? DIM : 1 },
+        areaStyle: { opacity: dim(p) ? 0.08 : 0.22 }, markArea: bands(range, ref, false),
+      })),
+      {
+        // שאר האירועים: משולשים קטנים על הציר של לוח הסקירה. לחיצה בוחרת את האירוע
+        type: "scatter" as const, name: "events", xAxisIndex: 0, yAxisIndex: 0, symbol: "triangle", symbolSize: 12, symbolOffset: [0, -6],
+        cursor: "pointer", data: others.map((e) => ({ value: [monthIndex(e.year, e.month), 0], id: e.id, name: e.label })),
+        itemStyle: { color: TEXT_MUTED, borderColor: "#fff", borderWidth: 1 }, emphasis: { scale: 1.4, itemStyle: { color: TEXT } },
+        tooltip: { trigger: "item" as const, formatter: (p: unknown) => rtlTooltip(`<b>${(p as { name: string }).name}</b><br/>לחצו כדי לבחור`) },
+        z: 5,
+      },
+    ],
   } as EChartsOption;
 }
 
@@ -226,7 +227,77 @@ export function worldOption(values: MapValue[], selected: string | null, view: M
 }
 export const countryFromMap = (name: string) => fromMap(name);
 
-// ---------- 4. מי? ----------
+// ---------- 4. מה השתנה? ----------
+
+const ROW_H = 36;
+const HEAD_H = 34;
+export const tableHeight = (rows: number) => HEAD_H + rows * ROW_H + 8;
+
+/**
+ * טבלה ממוינת לפי השינוי: ארץ, מספר העולים לפני ואחרי, השינוי, וקו מגמה קטן של כל הזמן המוצג
+ * (כחול בתקופה שנבחרה). לכל קו סולם משלו, כי הוא מראה צורה ולא גודל; הגודל כתוב במספרים.
+ */
+export function tableOption(items: Change[], series: number[][], view: Range, range: Range, ref: Range | null,
+  selected: string | null, isPhone: boolean): EChartsOption {
+  const col = isPhone
+    ? { name: "1%", prev: null, now: "40%", diff: "62%", spark: { left: "1%", width: "34%" } }
+    : { name: "1%", prev: "24%", now: "36%", diff: "50%", spark: { left: "1%", width: "42%" } };
+  const dim = (c: Change) => selected !== null && c.name !== selected;
+  const y = (i: number) => HEAD_H + i * ROW_H;
+  const text = (t: string, right: string, top: number, style: Record<string, unknown> = {}, info?: string) => ({
+    type: "text" as const, right, top, info, cursor: info ? "pointer" : "default",
+    style: { text: t, fontSize: 14, fill: TEXT, fontFamily: baseOption().textStyle?.fontFamily, ...style },
+  });
+  const head = { fontSize: 13, fontWeight: "bold", fill: TEXT_MUTED };
+  const graphic = [
+    text("ארץ", col.name, 8, head),
+    ...(col.prev ? [text("לפני", col.prev, 8, head)] : []),
+    text(col.prev ? "בתקופה שנבחרה" : "עכשיו", col.now, 8, head),
+    text("שינוי", col.diff, 8, head),
+    { type: "text" as const, left: col.spark.left, top: 8, style: { text: "מגמה לאורך זמן", fontSize: 13, fontWeight: "bold", fill: TEXT_MUTED } },
+    ...items.flatMap((c, i) => {
+      const top = y(i) + (ROW_H - 16) / 2;
+      const d = c.nNow - c.nPrev;
+      const pct = signedPercent(c.nNow, c.nPrev);
+      const st = { fill: dim(c) ? AXIS : TEXT, fontWeight: c.name === selected ? "bold" : "normal" };
+      return [
+        // קו מפריד ורקע לחיץ לכל השורה
+        { type: "rect" as const, left: 0, top: y(i), info: c.name, cursor: "pointer", z: -1,
+          shape: { width: 4000, height: ROW_H }, style: { fill: c.name === selected ? "rgba(31,41,51,0.06)" : "rgba(0,0,0,0)" } },
+        { type: "line" as const, left: 0, top: y(i) + ROW_H, silent: true, shape: { x1: 0, y1: 0, x2: 4000, y2: 0 }, style: { stroke: GRID } },
+        text(c.name, col.name, top, st, c.name),
+        ...(col.prev ? [text(formatNumber(c.nPrev), col.prev, top, st, c.name)] : []),
+        text(formatNumber(c.nNow), col.now, top, st, c.name),
+        text(isPhone || !pct ? signedNumber(d) : `${signedNumber(d)}  (${pct})`, col.diff, top,
+          { ...st, fill: dim(c) ? AXIS : d >= 0 ? TEXT : TEXT_MUTED, fontWeight: "bold" }, c.name),
+      ];
+    }),
+  ];
+  return {
+    ...baseOption(),
+    animation: false,
+    legend: { show: false },
+    tooltip: { ...tooltipBase(), trigger: "axis", axisPointer: { type: "line", lineStyle: { color: AXIS } }, formatter: (p: unknown) => {
+      const arr = p as { seriesIndex: number; value: number[] }[];
+      if (!arr.length) return "";
+      const [i, v] = arr[0].value;
+      return rtlTooltip(`<b>${items[arr[0].seriesIndex].name}</b><br/>${monthLabel(i)}: ${formatNumber(v)} עולים`);
+    } },
+    graphic,
+    visualMap: periodVisual(range, items.map((_, k) => k)),
+    grid: items.map((_, i) => ({ ...col.spark, top: y(i) + 5, height: ROW_H - 10 })),
+    xAxis: items.map((_, k) => ({ type: "value" as const, gridIndex: k, min: view[0] - 0.5, max: view[1] + 0.5, show: false })),
+    yAxis: items.map((_, k) => ({ type: "value" as const, gridIndex: k, min: 0, show: false })),
+    series: items.map((c, k) => ({
+      type: "line" as const, xAxisIndex: k, yAxisIndex: k, name: c.name, showSymbol: false, triggerLineEvent: true, cursor: "pointer",
+      data: series[k].map((v, i) => [i, v]).filter(([i]) => i >= view[0] && i <= view[1]),
+      lineStyle: { width: 1.5, opacity: dim(c) ? DIM : 1 },
+      markArea: bands(range, ref, false),
+    })),
+  } as EChartsOption;
+}
+
+// ---------- 5. מי? ----------
 
 /**
  * עקומות גיל: לוח לגברים ולוח לנשים, באותו סולם. בכל לוח קו כחול עם מילוי לתקופה שנבחרה,
