@@ -239,61 +239,76 @@ export const countryFromMap = (name: string) => fromMap(name);
 
 export type Measure = "n" | "share";
 
-export function dumbbellOption(items: Change[], measure: Measure, selected: string | null, isPhone: boolean): EChartsOption {
+/**
+ * גרף שיפוע: שני עמודים, התקופה שלפני משמאל והתקופה שנבחרה מימין (הזמן משמאל לימין), וקו לכל ארץ ביניהם.
+ * שיפוע הקו הוא השינוי. שם הארץ ליד הקצה השמאלי, והמספר והשינוי ליד הקצה הימני.
+ */
+export function slopeOption(items: Change[], measure: Measure, selected: string | null, isPhone: boolean, height: number): EChartsOption {
   const val = (c: Change, now: boolean) => (measure === "n" ? (now ? c.nNow : c.nPrev) : (now ? c.now : c.prev) * 100);
   const diff = (c: Change) => val(c, true) - val(c, false);
-  // ממוינים לפי השינוי: הגדילה הגדולה למעלה, הירידה הגדולה למטה. "אחר" תמיד אחרון
-  const sorted = [...items.filter((c) => c.name !== OTHER_LABEL).sort((a, b) => diff(b) - diff(a)),
-    ...items.filter((c) => c.name === OTHER_LABEL)];
-  const dim = (c: Change) => selected !== null && c.name !== selected;
+  const fmt = (v: number) => (measure === "n" ? formatNumber(Math.round(v)) : `${v.toFixed(1)}%`);
   const fmtDiff = (c: Change) => (measure === "n" ? signedNumber(diff(c)) : `${diff(c) >= 0 ? "+" : "−"}${Math.abs(diff(c)).toFixed(1)}`);
-  const max = Math.max(...sorted.map((c) => Math.max(val(c, true), val(c, false))));
-  const tooltip = (p: unknown) => {
-    const c = sorted[(p as { dataIndex: number }).dataIndex];
-    return rtlTooltip(`<b>${c.name}</b><br/>התקופה שנבחרה: ${formatNumber(c.nNow)} עולים (${formatPercent(c.now)})<br/>` +
-      `התקופה שלפני: ${formatNumber(c.nPrev)} עולים (${formatPercent(c.prev)})`);
+  const dim = (c: Change) => selected !== null && c.name !== selected;
+  // הארץ שנבחרה מצוירת אחרונה, מעל כולן
+  const order = [...items.filter((c) => c.name !== selected), ...items.filter((c) => c.name === selected)];
+  const side = { fontSize: isPhone ? 12 : 13, distance: 8 };
+  // מיקום התוויות: ארצות קטנות מתקבצות בתחתית, ולכן התוויות מפוזרות אנכית במרווח קבוע (בסדר הערכים),
+  // וקו דק מחבר כל תווית לנקודה שלה
+  const top = 36;
+  const bottom = 24;
+  const max = Math.max(1, ...order.flatMap((c) => [val(c, true), val(c, false)]));
+  const px = (v: number) => top + (height - top - bottom) * (1 - v / max);
+  const spread = (now: boolean) => {
+    const gap = isPhone ? 15 : 17;
+    const ys = order.map((c, i) => ({ i, y: px(val(c, now)) })).sort((a, b) => b.y - a.y); // מלמטה למעלה
+    const dy = new Array<number>(order.length).fill(0);
+    let last = Infinity;
+    for (const { i, y } of ys) {
+      const t = Math.min(y, last - gap);
+      dy[i] = t - y;
+      last = t;
+    }
+    return dy;
   };
-  const point = (now: boolean) => sorted.map((c, i) => {
-    const right = val(c, now) >= val(c, !now) && (now || val(c, true) !== val(c, false));
-    return {
-      name: c.name, value: [val(c, now), i],
-      itemStyle: now ? { color: ACCENT, borderColor: "#fff", borderWidth: 1, opacity: dim(c) ? DIM : 1 }
-        : { color: "#FFFFFF", borderColor: PREV, borderWidth: 2, opacity: dim(c) ? DIM : 1 },
-      // השינוי כתוב מימין לעיגול הימני בשורה
-      label: { show: right, position: "right" as const, distance: 8, fontSize: 13, fontWeight: "bold" as const,
-        color: diff(c) >= 0 ? TEXT : TEXT_MUTED, opacity: dim(c) ? DIM : 1, formatter: fmtDiff(c) },
-    };
-  });
+  const dyPrev = spread(false);
+  const dyNow = spread(true);
   return {
     ...baseOption(),
     animationDuration: 250, animationDurationUpdate: 250,
-    legend: { bottom: 0, right: 10, data: ["התקופה שנבחרה", "התקופה שלפני"], textStyle: { color: TEXT } },
-    tooltip: { ...tooltipBase(), trigger: "item", formatter: tooltip },
-    grid: { left: 16, right: isPhone ? 64 : 84, top: 12, bottom: 76, containLabel: true },
-    xAxis: { ...xAxisBase(measure === "n" ? "מספר עולים בתקופה" : "אחוז מכלל העולים בתקופה"), type: "value", min: 0, max: measure === "share" ? Math.ceil(max / 10) * 10 : undefined,
-      axisLabel: { color: TEXT, fontSize: 13, formatter: (v: number) => (measure === "n" ? formatNumber(v) : `${v}%`), hideOverlap: true },
-      splitLine: { show: true, lineStyle: { color: GRID } } },
-    yAxis: { ...yAxisBase(""), name: undefined, type: "category", data: sorted.map((c) => c.name), inverse: true, splitLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { fontSize: 14, color: ((v: string) => (selected !== null && v !== selected ? AXIS : TEXT)) as never,
-        fontWeight: ((v: string) => (v === selected ? "bold" : "normal")) as never } },
-    series: [
-      {
-        type: "custom", name: "line", silent: true, z: 1,
-        renderItem: ((_: unknown, api: { value: (i: number) => number; coord: (v: number[]) => number[] }) => {
-          const i = api.value(2);
-          const a = api.coord([api.value(0), i]);
-          const b = api.coord([api.value(1), i]);
-          return { type: "line", shape: { x1: a[0], y1: a[1], x2: b[0], y2: b[1] },
-            style: { stroke: CONTEXT, lineWidth: 3, opacity: dim(sorted[i]) ? DIM : 1 } };
-        }) as never,
-        data: sorted.map((c, i) => [val(c, false), val(c, true), i]),
-        encode: { x: [0, 1], y: 2 },
-      },
-      { type: "scatter", name: "התקופה שלפני", symbolSize: 12, z: 2, data: point(false),
-        itemStyle: { color: "#FFFFFF", borderColor: PREV, borderWidth: 2 } },
-      { type: "scatter", name: "התקופה שנבחרה", symbolSize: 14, z: 3, data: point(true), itemStyle: { color: ACCENT } },
-    ],
+    legend: { show: false },
+    tooltip: { ...tooltipBase(), trigger: "item", formatter: (p: unknown) => {
+      const c = order[(p as { seriesIndex: number }).seriesIndex];
+      return rtlTooltip(`<b>${c.name}</b><br/>התקופה שנבחרה: ${formatNumber(c.nNow)} עולים (${formatPercent(c.now)})<br/>` +
+        `התקופה שלפני: ${formatNumber(c.nPrev)} עולים (${formatPercent(c.prev)})`);
+    } },
+    grid: { left: isPhone ? 110 : 170, right: isPhone ? 120 : 170, top, bottom, containLabel: false },
+    xAxis: { type: "category", data: ["התקופה שלפני", "התקופה שנבחרה"], boundaryGap: false, position: "top",
+      axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: { color: TEXT, fontSize: 14, fontWeight: "bold", formatter: (v: string) => embedRtl(v) },
+      splitLine: { show: true, lineStyle: { color: AXIS } } },
+    yAxis: { type: "value", min: 0, max, show: false },
+    series: order.map((c, k) => {
+      const muted = dim(c);
+      const strong = c.name === selected;
+      return {
+        type: "line" as const, name: c.name, cursor: c.name === OTHER_LABEL ? "default" : "pointer",
+        symbol: "circle", symbolSize: strong ? 11 : 9,
+        lineStyle: { width: strong ? 3.5 : 2, color: strong ? TEXT : CONTEXT, opacity: muted ? DIM : 1 },
+        emphasis: { focus: "none" as const, lineStyle: { width: 3.5 } },
+        labelLayout: ((p: { dataIndex: number }) => ({ dy: p.dataIndex === 0 ? dyPrev[k] : dyNow[k] })) as never,
+        labelLine: { show: true, lineStyle: { color: AXIS, width: 0.8 } },
+        z: strong ? 10 : 2,
+        data: [
+          { value: val(c, false), itemStyle: { color: "#FFFFFF", borderColor: PREV, borderWidth: 2, opacity: muted ? DIM : 1 },
+            label: { ...side, show: true, position: "left" as const, color: muted ? AXIS : TEXT, fontWeight: strong ? ("bold" as const) : ("normal" as const),
+              formatter: `${c.name}   ${isolateLtr(fmt(val(c, false)))}` } },
+          { value: val(c, true), itemStyle: { color: ACCENT, borderColor: "#FFFFFF", borderWidth: 1, opacity: muted ? DIM : 1 },
+            label: { ...side, show: true, position: "right" as const, color: muted ? AXIS : TEXT, fontWeight: strong ? ("bold" as const) : ("normal" as const),
+              // המספרים מבודדים משמאל לימין, כדי שהסימן והסוגריים יישארו במקום בתוך תווית בעברית
+              formatter: isPhone ? `${c.name} ${isolateLtr(fmtDiff(c))}` : `${c.name}   ${isolateLtr(`${fmt(val(c, true))} (${fmtDiff(c)})`)}` } },
+        ],
+      };
+    }),
   } as EChartsOption;
 }
 
@@ -352,39 +367,51 @@ export function aroundOption(lines: AroundLine[], eventId: string | null, isPhon
 
 // ---------- 5. מי? ----------
 
-export function pyramidOption(now: { men: number[]; women: number[] }, prev: { men: number[]; women: number[] } | null): EChartsOption {
-  const label = (a: number) => (a === 80 ? embedRtl("80 ומעלה") : `${a}-${a + 4}`);
+/**
+ * עקומות גיל: לוח לגברים ולוח לנשים, באותו סולם. בכל לוח קו כחול עם מילוי לתקופה שנבחרה,
+ * וקו אפור מקווקו לתקופה שלפני. האחוזים מתוך כלל העולים בתקופה (גברים ונשים יחד = 100%).
+ */
+export function ageOption(now: { men: number[]; women: number[] }, prev: { men: number[]; women: number[] } | null, isPhone: boolean): EChartsOption {
+  const label = (a: number) => (a === 80 ? "80+" : `${a}-${a + 4}`);
   const all = [...now.men, ...now.women, ...(prev ? [...prev.men, ...prev.women] : [])];
   const max = Math.max(1, Math.ceil(Math.max(...all)));
-  const bar = { type: "bar" as const, barWidth: "72%", barGap: "-100%" };
-  const nowStyle = { color: ACCENT };
-  const prevStyle = { color: "rgba(0,0,0,0)", borderColor: PREV, borderWidth: 1.5 };
+  // במחשב: גברים משמאל ונשים מימין. בטלפון: נשים למעלה וגברים מתחת
+  const grids = isPhone
+    ? [{ left: 56, right: 16, top: 250, height: 150 }, { left: 56, right: 16, top: 34, height: 150 }]
+    : [{ left: 64, width: "40%", top: 40, bottom: 76 }, { right: 24, width: "40%", top: 40, bottom: 76 }];
+  const panels = [{ name: "גברים", key: "men" as const }, { name: "נשים", key: "women" as const }];
+  const f = (v: number) => `${v.toFixed(1)}%`;
   return {
     ...baseOption(),
     animationDuration: 250, animationDurationUpdate: 250,
-    legend: { bottom: 0, right: 10, data: ["התקופה שנבחרה", ...(prev ? ["התקופה שלפני"] : [])], textStyle: { color: TEXT } },
-    tooltip: { ...tooltipBase(), trigger: "axis", axisPointer: { type: "shadow" }, formatter: (p: unknown) => {
-      const i = (p as { dataIndex: number }[])[0].dataIndex;
-      const f = (v: number) => `${v.toFixed(1)}%`;
-      return rtlTooltip(`<b>גיל ${label(AGE_BANDS[i])}</b><br/>גברים: ${f(now.men[i])}${prev ? ` (לפני: ${f(prev.men[i])})` : ""}<br/>` +
-        `נשים: ${f(now.women[i])}${prev ? ` (לפני: ${f(prev.women[i])})` : ""}`);
+    legend: { bottom: 0, right: 10, orient: isPhone ? "vertical" : "horizontal", itemGap: 12,
+      data: ["התקופה שנבחרה", ...(prev ? ["התקופה שלפני"] : [])], textStyle: { color: TEXT } },
+    tooltip: { ...tooltipBase(), trigger: "axis", formatter: (p: unknown) => {
+      const arr = p as { dataIndex: number; seriesIndex: number }[];
+      const i = arr[0].dataIndex;
+      const k = Math.floor(arr[0].seriesIndex / 2);
+      const pn = panels[k];
+      return rtlTooltip(`<b>${pn.name}, גיל ${embedRtl(label(AGE_BANDS[i]))}</b><br/>התקופה שנבחרה: ${f(now[pn.key][i])}` +
+        (prev ? `<br/>התקופה שלפני: ${f(prev[pn.key][i])}` : ""));
     } },
-    grid: { left: 24, right: 24, top: 36, bottom: 76, containLabel: true },
-    xAxis: { ...xAxisBase("אחוז מכלל העולים בתקופה"), type: "value", min: -max, max,
-      axisLabel: { color: TEXT, fontSize: 13, formatter: (v: number) => `${Math.abs(v)}%` },
-      splitLine: { show: true, lineStyle: { color: GRID } } },
-    yAxis: { ...yAxisBase("גיל"), type: "category", data: AGE_BANDS.map(label), axisTick: { show: false }, nameGap: 50 },
-    graphic: [
-      { type: "text", left: "28%", top: 6, style: { text: "גברים", fontSize: 14, fontWeight: "bold", fill: TEXT } },
-      { type: "text", right: "20%", top: 6, style: { text: "נשים", fontSize: 14, fontWeight: "bold", fill: TEXT } },
-    ],
-    series: [
-      { ...bar, name: "התקופה שנבחרה", data: now.men.map((v) => -v), itemStyle: nowStyle, z: 1 },
-      { ...bar, name: "התקופה שנבחרה", data: now.women, itemStyle: nowStyle, z: 1 },
-      ...(prev ? [
-        { ...bar, name: "התקופה שלפני", data: prev.men.map((v) => -v), itemStyle: prevStyle, z: 2 },
-        { ...bar, name: "התקופה שלפני", data: prev.women, itemStyle: prevStyle, z: 2 },
-      ] : []),
-    ],
+    title: panels.map((pn, k) => ({
+      text: pn.name, textStyle: { fontSize: 14, fontWeight: 700, color: TEXT },
+      ...(isPhone ? { right: 16, top: k === 0 ? 216 : 0 } : k === 0 ? { left: "20%", top: 6 } : { right: "18%", top: 6 }),
+    })),
+    grid: grids,
+    xAxis: panels.map((_, k) => ({
+      ...xAxisBase(isPhone && k === 1 ? "" : "גיל"), type: "category" as const, gridIndex: k, data: AGE_BANDS.map(label), boundaryGap: false,
+      nameGap: 30, axisLabel: { color: TEXT, fontSize: 12, interval: isPhone ? 3 : 1 },
+    })),
+    yAxis: panels.map((_, k) => ({
+      ...yAxisBase("אחוז מהעולים"), type: "value" as const, gridIndex: k, min: 0, max, nameGap: 40, splitNumber: 3,
+      axisLabel: { color: TEXT, fontSize: 12, formatter: (v: number) => `${v}%` },
+    })),
+    series: panels.flatMap((pn, k) => [
+      { type: "line" as const, name: "התקופה שנבחרה", xAxisIndex: k, yAxisIndex: k, data: now[pn.key], showSymbol: false,
+        lineStyle: { color: ACCENT, width: 2.5 }, itemStyle: { color: ACCENT }, areaStyle: { color: ACCENT, opacity: 0.14 }, z: 2 },
+      { type: "line" as const, name: "התקופה שלפני", xAxisIndex: k, yAxisIndex: k, data: prev ? prev[pn.key] : [], showSymbol: false,
+        lineStyle: { color: PREV, width: 2, type: "dashed" as const }, itemStyle: { color: PREV }, z: 3 },
+    ]),
   } as EChartsOption;
 }

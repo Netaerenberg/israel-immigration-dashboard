@@ -6,10 +6,11 @@
 // 1. מתי?        שטח של מספר העולים בכל חודש, עם בחירת תקופה בגרירה ואירועים כסימנים על הציר.
 // 2. מאיפה?      מכפלות קטנות: קו לכל אחת מ-6 הארצות הגדולות ו"אחר", על ציר זמן משותף.
 // 3. איפה השתנה? מפת עולם: השינוי במספר העולים מכל ארץ.
-// 4. מה השתנה?   תרשים משקולות: לפני ואחרי לכל ארץ, ממוין לפי גודל השינוי.
+// 4. מה השתנה?   גרף שיפוע: קו לכל ארץ בין התקופה שלפני לתקופה שנבחרה.
 // 5. סביב האירוע: מספר העולים 12 חודשים לפני ואחרי כל אירוע, קו לכל אירוע.
-// 6. מי?          פירמידת גיל ומין: התקופה שנבחרה מול התקופה שלפני.
-// לחיצה על ארץ (בלוחות, במפה או במשקולות) בוחרת אותה בכל העמוד.
+// 6. מי?          עקומות גיל לגברים ולנשים: התקופה שנבחרה מול התקופה שלפני.
+// לחיצה על ארץ (בלוחות, במפה או בגרף השיפוע) בוחרת אותה בכל העמוד.
+// העמוד הקודם (עמודות חודשיות, משקולות ופירמידה) הוא חלופה ב' בדו"ח.
 //
 // צבע: כחול אחד = התקופה שנבחרה, אפור = התקופה שלפני וכל ההקשר. ארצות מזוהות לפי מיקום ושם, לא לפי צבע.
 // החריג היחיד: במפה הצבע הוא עלייה (כחול) או ירידה (כתום), כמוסבר במקרא שלה.
@@ -33,11 +34,11 @@ import { formatNumber, formatYears, isolateLtr } from "../lib/format";
 import { OTHER_LABEL } from "../lib/theme";
 import type { Oleh } from "../lib/types";
 import {
-  MIN_STABLE, TOP, buildAround, buildChanges, buildMap, buildMonthly, buildPanels, buildPyramid, seriesOf, topChanges, type Change,
+  MIN_STABLE, TOP, buildAround, buildChanges, buildMap, buildMonthly, buildPanels, buildAges, seriesOf, topChanges, type Change,
 } from "./q3/data";
 import { loadWorld } from "./q3/geo";
 import {
-  ACCENT, EUROPE, NO_OLIM, PREV, aroundOption, countryFromMap, dumbbellOption, mapPieces, panelsOption, pyramidOption, signedNumber,
+  ACCENT, EUROPE, NO_OLIM, PREV, aroundOption, countryFromMap, slopeOption, mapPieces, panelsOption, ageOption, signedNumber,
   signedPercent, trendOption, worldOption, type MapView, type Measure,
 } from "./q3/options";
 import {
@@ -72,7 +73,7 @@ export default function Q3Trends() {
     <PageGuide
       steps={[
         <><strong>בוחרים אירוע</strong> בסרגל שמעל התרשימים, או לוחצים על משולש בתרשים 1. אפשר גם לגרור על תרשים 1 כדי לבחור תקופה.</>,
-        <><strong>לוחצים על ארץ</strong> בלוחות, במפה או בתרשים המשקולות, כדי לראות אותה בכל העמוד. לחיצה נוספת מבטלת.</>,
+        <><strong>לוחצים על ארץ</strong> בלוחות, במפה או בגרף השיפוע, כדי לראות אותה בכל העמוד. לחיצה נוספת מבטלת.</>,
         <><strong>מסננים</strong> שנים, מין וגיל בפאנל הסינון. השנים שבחרתם: {formatYears(years)}.</>,
       ]}
       notes={[
@@ -145,7 +146,7 @@ function Q3Body({ rows, win, range, onRange, country, onCountry, onReset }: Body
       {changes ? (
         <>
           <MapSection changes={changes.list} country={known} isPhone={isPhone} onCountry={toggle} />
-          <DumbbellSection changes={changes.list} totNow={changes.totNow} totPrev={changes.totPrev} country={known} isPhone={isPhone} onCountry={toggle} />
+          <SlopeSection changes={changes.list} totNow={changes.totNow} totPrev={changes.totPrev} country={known} isPhone={isPhone} onCountry={toggle} />
         </>
       ) : (
         <>
@@ -154,7 +155,7 @@ function Q3Body({ rows, win, range, onRange, country, onCountry, onReset }: Body
         </>
       )}
       <AroundSection monthly={monthly} country={known} who={who} eventId={eventId} isPhone={isPhone} onEvent={chooseEvent} />
-      <PyramidSection rows={rows} range={range} prev={ref} country={known} who={who} />
+      <AgeSection rows={rows} range={range} prev={ref} country={known} who={who} isPhone={isPhone} />
     </>
   );
 }
@@ -348,14 +349,15 @@ function MapSection({ changes, country, isPhone, onCountry }: { changes: Change[
 
 // ---------- 4. מה השתנה? ----------
 
-interface DumbbellProps {
+interface SlopeProps {
   changes: Change[]; totNow: number; totPrev: number; country: string | null; isPhone: boolean; onCountry: (c: string | undefined) => void;
 }
 
-function DumbbellSection({ changes, totNow, totPrev, country, isPhone, onCountry }: DumbbellProps) {
+function SlopeSection({ changes, totNow, totPrev, country, isPhone, onCountry }: SlopeProps) {
   const [measure, setMeasure] = useState<Measure>("n");
   const items = useMemo(() => topChanges(changes, totNow, totPrev, country), [changes, totNow, totPrev, country]);
-  const option = useMemo(() => dumbbellOption(items, measure, country, isPhone), [items, measure, country, isPhone]);
+  const height = isPhone ? 460 : 500;
+  const option = useMemo(() => slopeOption(items, measure, country, isPhone, height), [items, measure, country, isPhone, height]);
   return (
     <Section
       title="4. מה השתנה?"
@@ -368,9 +370,9 @@ function DumbbellSection({ changes, totNow, totPrev, country, isPhone, onCountry
       }
     >
       <Chart
-        title={`${TOP} הארצות הגדולות: לפני ואחרי`} option={option} height={90 + items.length * 34}
-        onEvents={{ click: (p: unknown) => onCountry((p as { name?: string }).name) }}
-        caption={measure === "n" ? "ממוין לפי גודל השינוי. המספר בקצה השורה הוא השינוי במספר העולים." : "ממוין לפי גודל השינוי. המספר בקצה השורה הוא השינוי בנקודות אחוז."}
+        title={`${TOP} הארצות הגדולות: לפני ואחרי`} option={option} height={height}
+        onEvents={{ click: (p: unknown) => onCountry((p as { seriesName?: string }).seriesName) }}
+        caption={measure === "n" ? "קו עולה = יותר עולים מהארץ; בסוגריים: השינוי במספר העולים." : "קו עולה = חלק גדול יותר מכלל העולים; בסוגריים: השינוי בנקודות אחוז."}
       />
     </Section>
   );
@@ -413,22 +415,22 @@ const eventsInData = (l: { values: (number | null)[] }) => l.values[12] !== null
 
 // ---------- 6. מי? ----------
 
-function PyramidSection({ rows, range, prev, country, who }: { rows: Oleh[]; range: Range; prev: Range | null; country: string | null; who: string }) {
-  const now = useMemo(() => buildPyramid(rows, range, country), [rows, range, country]);
-  const prevPyr = useMemo(() => (prev ? buildPyramid(rows, prev, country) : null), [rows, prev, country]);
-  const option = useMemo(() => pyramidOption(now, prevPyr), [now, prevPyr]);
-  const small = now.n < MIN_STABLE || (prevPyr !== null && prevPyr.n < MIN_STABLE);
+function AgeSection({ rows, range, prev, country, who, isPhone }: { rows: Oleh[]; range: Range; prev: Range | null; country: string | null; who: string; isPhone: boolean }) {
+  const now = useMemo(() => buildAges(rows, range, country), [rows, range, country]);
+  const prevAges = useMemo(() => (prev ? buildAges(rows, prev, country) : null), [rows, prev, country]);
+  const option = useMemo(() => ageOption(now, prevAges, isPhone), [now, prevAges, isPhone]);
+  const small = now.n < MIN_STABLE || (prevAges !== null && prevAges.n < MIN_STABLE);
   return (
     <Section title="6. מי?">
       <Stack spacing={1.5}>
         {small && (
           <Alert severity="warning">
-            יש רק {formatNumber(now.n)} עולים בתקופה שנבחרה{prevPyr ? ` ו-${formatNumber(prevPyr.n)} בתקופה שלפני` : ""}. עם פחות מ-{MIN_STABLE} עולים ההתפלגות לא יציבה.
+            יש רק {formatNumber(now.n)} עולים בתקופה שנבחרה{prevAges ? ` ו-${formatNumber(prevAges.n)} בתקופה שלפני` : ""}. עם פחות מ-{MIN_STABLE} עולים ההתפלגות לא יציבה.
           </Alert>
         )}
         <Chart
-          title={`גיל ומין: ${who}`} option={option} height={500}
-          caption={prevPyr ? "אחוז מכלל העולים בכל תקופה: כחול לתקופה שנבחרה, מסגרת אפורה לתקופה שלפני." : "אחוז מכלל העולים בתקופה שנבחרה."}
+          title={`גיל ומין: ${who}`} option={option} height={isPhone ? 490 : 380}
+          caption={prevAges ? "אחוז מכלל העולים בכל תקופה: קו כחול לתקופה שנבחרה, קו אפור מקווקו לתקופה שלפני." : "אחוז מכלל העולים בתקופה שנבחרה."}
         />
       </Stack>
     </Section>

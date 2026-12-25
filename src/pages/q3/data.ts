@@ -5,7 +5,7 @@ import { TO_MAP, onMap } from "./geo";
 import { N_MONTHS, Q3_EVENTS, monthIndex, type Range } from "./periods";
 
 export const PANELS = 6; // ארצות בתרשים המכפלות הקטנות (ועוד "אחר")
-export const TOP = 10; // ארצות בתרשים המשקולות (ועוד "אחר")
+export const TOP = 10; // ארצות בגרף השיפוע (ועוד "אחר")
 export const AROUND = 12; // חודשים לכל צד של האירוע
 export const MIN_STABLE = 100; // מתחת לזה ההתפלגות לא יציבה
 
@@ -147,7 +147,7 @@ export function buildAround(m: Monthly, country: string | null): AroundLine[] {
 export const AGE_BANDS = Array.from({ length: 17 }, (_, i) => i * 5); // 0, 5, ..., 80 (80 ומעלה)
 
 /** אחוז העולים בכל קבוצת גיל, לגברים ולנשים, מתוך כלל העולים בתקופה (ובארץ שנבחרה). */
-export function buildPyramid(rows: Oleh[], period: Range | null, country: string | null) {
+export function buildAges(rows: Oleh[], period: Range | null, country: string | null) {
   const men = new Array<number>(AGE_BANDS.length).fill(0);
   const women = new Array<number>(AGE_BANDS.length).fill(0);
   let n = 0;
