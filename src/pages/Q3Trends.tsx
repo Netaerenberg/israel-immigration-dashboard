@@ -4,19 +4,18 @@
 // מבנה העמוד (פירוט ונימוקים בדו"ח, פרק 3):
 // סרגל דביק: האירוע (או התקופה שנבחרה בגרירה) והתקופה שלפניה, באותו אורך. משותף לכל התרשימים.
 // 1. מתי?        שטח של מספר העולים בכל חודש, עם בחירת תקופה בגרירה ואירועים כסימנים על הציר.
-// 2. מאיפה?      מכפלות קטנות: קו לכל אחת מ-6 הארצות הגדולות ו"אחר", על ציר זמן משותף.
-// 3. איפה השתנה? מפת עולם: השינוי במספר העולים מכל ארץ.
-// 4. מה השתנה?   גרף שיפוע: קו לכל ארץ בין התקופה שלפני לתקופה שנבחרה.
-// 5. סביב האירוע: מספר העולים 12 חודשים לפני ואחרי כל אירוע, קו לכל אירוע.
-// 6. מי?          עקומות גיל לגברים ולנשים: התקופה שנבחרה מול התקופה שלפני.
-// לחיצה על ארץ (בלוחות, במפה או בגרף השיפוע) בוחרת אותה בכל העמוד.
+// 2. מאיפה?      מכפלות קטנות: קו לכל אחת מ-6 הארצות הגדולות ו"אחר", על ציר זמן משותף,
+//                ומעל כל לוח מספר העולים והחלק מכלל העולים, עכשיו ולפני.
+// 3. מפה:        מספר העולים מכל ארץ בתקופה שנבחרה. השינוי בריחוף ובלחיצה.
+// 4. מי?          עקומות גיל לגברים ולנשים: התקופה שנבחרה מול התקופה שלפני.
+// לחיצה על ארץ (בלוחות או במפה) בוחרת אותה בכל העמוד.
 // העמוד הקודם (עמודות חודשיות, משקולות ופירמידה) הוא חלופה ב' בדו"ח.
 //
-// צבע: כחול אחד = התקופה שנבחרה, אפור = התקופה שלפני וכל ההקשר. ארצות מזוהות לפי מיקום ושם, לא לפי צבע.
-// החריג היחיד: במפה הצבע הוא עלייה (כחול) או ירידה (כתום), כמוסבר במקרא שלה.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+// צבע: כחול = התקופה שנבחרה, אפור = התקופה שלפני וכל ההקשר. ארצות מזוהות לפי מיקום ושם, לא לפי צבע.
+// במפה: גוונים של אותו כחול לפי מספר העולים בתקופה שנבחרה.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert, Box, Button, Chip, FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Alert, Box, Button, Chip, FormControlLabel, MenuItem, Stack, Switch, TextField, Typography,
 } from "@mui/material";
 import RestartAltRounded from "@mui/icons-material/RestartAltRounded";
 import ZoomInMapRounded from "@mui/icons-material/ZoomInMapRounded";
@@ -34,12 +33,12 @@ import { formatNumber, formatYears, isolateLtr } from "../lib/format";
 import { OTHER_LABEL } from "../lib/theme";
 import type { Oleh } from "../lib/types";
 import {
-  MIN_STABLE, TOP, buildAround, buildChanges, buildMap, buildMonthly, buildPanels, buildAges, seriesOf, topChanges, type Change,
+  MIN_STABLE, buildAges, buildChanges, buildMap, buildMonthly, buildPanels, seriesOf, type Change,
 } from "./q3/data";
 import { loadWorld } from "./q3/geo";
 import {
-  ACCENT, EUROPE, NO_OLIM, PREV, aroundOption, countryFromMap, slopeOption, mapPieces, panelsOption, ageOption, signedNumber,
-  signedPercent, trendOption, worldOption, type MapView, type Measure,
+  ACCENT, EUROPE, MAP_PIECES, NO_OLIM, PREV, ageOption, countryFromMap, panelsOption, signedNumber, signedPercent, trendOption,
+  worldOption, type MapView,
 } from "./q3/options";
 import {
   Q3_EVENTS, before, defaultRange, eventRange, eventsIn, monthIndex, rangeAfterChange, rangeLabel, windowOf, type Range,
@@ -73,12 +72,12 @@ export default function Q3Trends() {
     <PageGuide
       steps={[
         <><strong>בוחרים אירוע</strong> בסרגל שמעל התרשימים, או לוחצים על משולש בתרשים 1. אפשר גם לגרור על תרשים 1 כדי לבחור תקופה.</>,
-        <><strong>לוחצים על ארץ</strong> בלוחות, במפה או בגרף השיפוע, כדי לראות אותה בכל העמוד. לחיצה נוספת מבטלת.</>,
+        <><strong>לוחצים על ארץ</strong> בלוחות או במפה, כדי לראות אותה בכל העמוד. לחיצה נוספת מבטלת.</>,
         <><strong>מסננים</strong> שנים, מין וגיל בפאנל הסינון. השנים שבחרתם: {formatYears(years)}.</>,
       ]}
       notes={[
         { title: "תקופות", text: "תקופת אירוע היא 12 חודשים מחודש האירוע. היא מושווית תמיד לתקופה באותו אורך שלפניה, גם אם זו מתחילה לפני השנים שבסינון." },
-        { title: "צבעים", text: "כחול הוא התקופה שנבחרה, ואפור הוא התקופה שלפני וכל השאר. רק במפה הצבע אומר עלייה (כחול) או ירידה (כתום)." },
+        { title: "צבעים", text: "כחול הוא התקופה שנבחרה, ואפור הוא התקופה שלפני וכל השאר. במפה: כחול כהה יותר = יותר עולים." },
         { title: "סביב, לא בגלל", text: "התרשימים מראים מה קרה סביב כל אירוע. הם לא מוכיחים שהאירוע גרם לשינוי." },
       ]}
     />
@@ -142,19 +141,10 @@ function Q3Body({ rows, win, range, onRange, country, onCountry, onReset }: Body
 
       <TrendSection values={seriesOf(monthly, known)} view={view} range={range} prev={ref} eventId={eventId} win={win}
         who={who} isPhone={isPhone} onRange={onRange} onEvent={chooseEvent} />
-      <PanelsSection monthly={monthly} view={view} range={range} prev={ref} country={known} isPhone={isPhone} onCountry={toggle} />
-      {changes ? (
-        <>
-          <MapSection changes={changes.list} country={known} isPhone={isPhone} onCountry={toggle} />
-          <SlopeSection changes={changes.list} totNow={changes.totNow} totPrev={changes.totPrev} country={known} isPhone={isPhone} onCountry={toggle} />
-        </>
-      ) : (
-        <>
-          <Section title="3. איפה השתנה?"><StatusMessage>אין תקופה קודמת להשוואה.</StatusMessage></Section>
-          <Section title="4. מה השתנה?"><StatusMessage>אין תקופה קודמת להשוואה.</StatusMessage></Section>
-        </>
-      )}
-      <AroundSection monthly={monthly} country={known} who={who} eventId={eventId} isPhone={isPhone} onEvent={chooseEvent} />
+      <PanelsSection monthly={monthly} view={view} range={range} prev={ref} country={known} isPhone={isPhone} onCountry={toggle}
+        totNow={changes?.totNow ?? 0} totPrev={changes?.totPrev ?? 0} />
+      <MapSection changes={changes?.list ?? buildChanges(monthly, range, range).list.map((c) => ({ ...c, nPrev: 0, prev: 0 }))}
+        hasPrev={changes !== null} country={known} isPhone={isPhone} onCountry={toggle} />
       <AgeSection rows={rows} range={range} prev={ref} country={known} who={who} isPhone={isPhone} />
     </>
   );
@@ -262,14 +252,16 @@ function TrendSection({ values, view, range, prev, eventId, win, who, isPhone, o
 interface PanelsProps {
   monthly: ReturnType<typeof buildMonthly>; view: Range; range: Range; prev: Range | null; country: string | null; isPhone: boolean;
   onCountry: (c: string | undefined) => void;
+  totNow: number; totPrev: number;
 }
 
-function PanelsSection({ monthly, view, range, prev, country, isPhone, onCountry }: PanelsProps) {
+function PanelsSection({ monthly, view, range, prev, country, isPhone, onCountry, totNow, totPrev }: PanelsProps) {
   const [free, setFree] = useState(false);
   const panels = useMemo(() => buildPanels(monthly, view, range, prev, country), [monthly, view, range, prev, country]);
   const cols = isPhone ? 2 : 4;
-  const height = Math.ceil(panels.length / cols) * (isPhone ? 170 : 190);
-  const option = useMemo(() => panelsOption(panels, view, range, prev, !free, country, cols, height), [panels, view, range, prev, free, country, cols, height]);
+  const height = Math.ceil(panels.length / cols) * (isPhone ? 200 : 215);
+  const option = useMemo(() => panelsOption(panels, view, range, prev, !free, country, cols, height, totNow, totPrev),
+    [panels, view, range, prev, free, country, cols, height, totNow, totPrev]);
   const onClick = (p: unknown) => {
     const d = p as { componentType?: string; componentIndex?: number; seriesIndex?: number };
     const k = d.componentType === "title" ? d.componentIndex : d.seriesIndex;
@@ -285,25 +277,26 @@ function PanelsSection({ monthly, view, range, prev, country, isPhone, onCountry
         <Chart
           title="מספר העולים בכל חודש, לפי ארץ" option={option} height={height}
           onEvents={{ click: onClick }}
-          caption="האחוז מתחת לשם הוא השינוי לעומת התקופה שלפני; לחיצה על ארץ בוחרת אותה בכל העמוד."
+          caption="מתחת לשם: כמה עולים הגיעו בתקופה שנבחרה, ומה חלקם מכלל העולים עכשיו ולפני. לחיצה על ארץ בוחרת אותה בכל העמוד."
         />
       </Stack>
     </Section>
   );
 }
 
-// ---------- 3. איפה השתנה? ----------
+// ---------- 3. מאיפה על המפה? ----------
 
-function MapSection({ changes, country, isPhone, onCountry }: { changes: Change[]; country: string | null; isPhone: boolean; onCountry: (c: string | undefined) => void }) {
+interface MapProps { changes: Change[]; hasPrev: boolean; country: string | null; isPhone: boolean; onCountry: (c: string | undefined) => void }
+
+function MapSection({ changes, hasPrev, country, isPhone, onCountry }: MapProps) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<MapView | null>(null);
   const viewRef = useRef<MapView | null>(null);
   useEffect(() => { loadWorld().then(() => setReady(true), () => setFailed(true)); }, []);
   const { values, missing } = useMemo(() => buildMap(changes), [changes]);
-  const pieces = useMemo(() => mapPieces(values), [values]);
   // מצב הזום נשמר בין ציורים (בחירת ארץ לא מחזירה את המפה לתצוגה המלאה)
-  const option = useMemo(() => (ready ? worldOption(values, pieces, country, view ?? viewRef.current) : null), [ready, values, pieces, country, view]);
+  const option = useMemo(() => (ready ? worldOption(values, country, view ?? viewRef.current) : null), [ready, values, country, view]);
   const setBoth = (v: MapView | null) => { viewRef.current = v; setView(v); };
   const events = {
     click: (p: unknown) => onCountry(countryFromMap((p as { name?: string }).name ?? "")),
@@ -312,10 +305,13 @@ function MapSection({ changes, country, isPhone, onCountry }: { changes: Change[
       if (s?.zoom !== undefined && s.center) viewRef.current = { zoom: s.zoom, center: s.center };
     },
   };
-  const lost = missing.filter((c) => c.nNow + c.nPrev > 0);
+  const lost = missing.filter((c) => c.nNow > 0);
+  // פרטי השינוי של הארץ שנבחרה, מתחת למפה (ולא רק בריחוף)
+  const sel = changes.find((c) => c.name === country);
+  const pct = sel ? signedPercent(sel.nNow, sel.nPrev) : null;
   return (
     <Section
-      title="3. איפה השתנה?"
+      title="3. על המפה"
       action={
         <Stack direction="row" spacing={1} sx={{ ms: "auto" }}>
           <Button size="small" variant="outlined" startIcon={<ZoomInMapRounded />} onClick={() => setBoth(EUROPE)}>זום לאירופה</Button>
@@ -327,19 +323,25 @@ function MapSection({ changes, country, isPhone, onCountry }: { changes: Change[
         {failed && <StatusMessage severity="error">לא הצלחנו לטעון את גבולות המדינות.</StatusMessage>}
         {option && (
           <Chart
-            title="השינוי במספר העולים מכל ארץ: התקופה שנבחרה לעומת התקופה שלפני" option={option} height={isPhone ? 230 : 420}
+            title="מספר העולים מכל ארץ בתקופה שנבחרה" option={option} height={isPhone ? 230 : 420}
             onEvents={events}
-            caption="לחצו על מדינה כדי לבחור אותה בכל העמוד; גלילה מקרבת וגרירה מזיזה."
+            caption="ככל שהכחול כהה יותר, הגיעו יותר עולים. ריחוף או לחיצה על ארץ מראים את השינוי לעומת התקופה שלפני."
           />
         )}
-        <Box role="list" aria-label="מקרא המפה" sx={{ display: "flex", flexWrap: "wrap", columnGap: 2.5, rowGap: 0.75 }}>
-          {pieces.map((p) => <Box role="listitem" key={p.label}><LegendSwatch colors={[p.color]} width={18}>{p.label}</LegendSwatch></Box>)}
-          <Box role="listitem"><LegendSwatch colors={[NO_OLIM]} width={18}>אין עולים בשתי התקופות</LegendSwatch></Box>
+        <Box role="list" aria-label="מקרא המפה: מספר עולים" sx={{ display: "flex", flexWrap: "wrap", columnGap: 2.5, rowGap: 0.75 }}>
+          {MAP_PIECES.map((p) => <Box role="listitem" key={p.label}><LegendSwatch colors={[p.color]} width={18}>{p.label}</LegendSwatch></Box>)}
+          <Box role="listitem"><LegendSwatch colors={[NO_OLIM]} width={18}>אין עולים</LegendSwatch></Box>
         </Box>
+        {sel && (
+          <Typography variant="body2" aria-live="polite">
+            <strong>{sel.name}:</strong> {formatNumber(sel.nNow)} עולים בתקופה שנבחרה
+            {hasPrev && <>, לעומת {formatNumber(sel.nPrev)} בתקופה שלפני (<bdi>{signedNumber(sel.nNow - sel.nPrev)}{pct ? `, ${pct}` : ""}</bdi>)</>}.
+          </Typography>
+        )}
         {lost.length > 0 && (
           <Typography variant="body2" color="textSecondary">
             לא מוצגים במפה (אין להם גבול נפרד, או שהם כבר לא קיימים):{" "}
-            {lost.map((c) => `${c.name} (${formatNumber(c.nNow)} לעומת ${formatNumber(c.nPrev)})`).join(", ")}.
+            {lost.map((c) => `${c.name} (${formatNumber(c.nNow)})`).join(", ")}.
           </Typography>
         )}
       </Stack>
@@ -347,73 +349,7 @@ function MapSection({ changes, country, isPhone, onCountry }: { changes: Change[
   );
 }
 
-// ---------- 4. מה השתנה? ----------
-
-interface SlopeProps {
-  changes: Change[]; totNow: number; totPrev: number; country: string | null; isPhone: boolean; onCountry: (c: string | undefined) => void;
-}
-
-function SlopeSection({ changes, totNow, totPrev, country, isPhone, onCountry }: SlopeProps) {
-  const [measure, setMeasure] = useState<Measure>("n");
-  const items = useMemo(() => topChanges(changes, totNow, totPrev, country), [changes, totNow, totPrev, country]);
-  const height = isPhone ? 460 : 500;
-  const option = useMemo(() => slopeOption(items, measure, country, isPhone, height), [items, measure, country, isPhone, height]);
-  return (
-    <Section
-      title="4. מה השתנה?"
-      action={
-        <ToggleButtonGroup exclusive size="small" color="primary" aria-label="מה מציגים" value={measure}
-          onChange={(_, v: Measure | null) => v && setMeasure(v)} sx={{ ms: "auto" }}>
-          <ToggleButton value="n">מספר עולים</ToggleButton>
-          <ToggleButton value="share">חלק מכלל העולים</ToggleButton>
-        </ToggleButtonGroup>
-      }
-    >
-      <Chart
-        title={`${TOP} הארצות הגדולות: לפני ואחרי`} option={option} height={height}
-        onEvents={{ click: (p: unknown) => onCountry((p as { seriesName?: string }).seriesName) }}
-        caption={measure === "n" ? "קו עולה = יותר עולים מהארץ; בסוגריים: השינוי במספר העולים." : "קו עולה = חלק גדול יותר מכלל העולים; בסוגריים: השינוי בנקודות אחוז."}
-      />
-    </Section>
-  );
-}
-
-// ---------- 5. סביב האירוע ----------
-
-interface AroundProps {
-  monthly: ReturnType<typeof buildMonthly>; country: string | null; who: string; eventId: string | null; isPhone: boolean; onEvent: (id: string) => void;
-}
-
-function AroundSection({ monthly, country, who, eventId, isPhone, onEvent }: AroundProps) {
-  const lines = useMemo(() => buildAround(monthly, country), [monthly, country]);
-  const option = useMemo(() => aroundOption(lines, eventId, isPhone, who), [lines, eventId, isPhone, who]);
-  const empty = lines.filter((l) => l.values.every((v) => v === null));
-  const cut = lines.filter((l) => l.cut && !empty.includes(l));
-  const onClick = (p: unknown) => {
-    const name = (p as { seriesName?: string }).seriesName;
-    const l = lines.find((x) => x.short === name);
-    if (l && eventsInData(l)) onEvent(l.id);
-  };
-  return (
-    <Section title="5. סביב האירוע">
-      <Stack spacing={1.5}>
-        <Chart
-          title={`מספר העולים בכל חודש, שנה לפני ושנה אחרי כל אירוע: ${who}`} option={option} height={isPhone ? 340 : 400}
-          onEvents={{ click: onClick }}
-          caption="כל קו הוא אירוע. הקו הכחול הוא האירוע שנבחר, ולחיצה על קו אפור בוחרת אותו."
-        />
-        <Notes>
-          {eventId === null && <li>התקופה נבחרה בגרירה, ולכן אף אירוע אינו מודגש.</li>}
-          {cut.length > 0 && <li>קווים קצרים יותר, כי חסרים חודשים בנתונים או בשנים שבסינון: {cut.map((l) => l.short).join(", ")}.</li>}
-          {empty.length > 0 && <li>לא מוצגים, כי אין להם נתונים בשנים שבסינון: {empty.map((l) => l.short).join(", ")}.</li>}
-        </Notes>
-      </Stack>
-    </Section>
-  );
-}
-const eventsInData = (l: { values: (number | null)[] }) => l.values[12] !== null;
-
-// ---------- 6. מי? ----------
+// ---------- 4. מי? ----------
 
 function AgeSection({ rows, range, prev, country, who, isPhone }: { rows: Oleh[]; range: Range; prev: Range | null; country: string | null; who: string; isPhone: boolean }) {
   const now = useMemo(() => buildAges(rows, range, country), [rows, range, country]);
@@ -421,7 +357,7 @@ function AgeSection({ rows, range, prev, country, who, isPhone }: { rows: Oleh[]
   const option = useMemo(() => ageOption(now, prevAges, isPhone), [now, prevAges, isPhone]);
   const small = now.n < MIN_STABLE || (prevAges !== null && prevAges.n < MIN_STABLE);
   return (
-    <Section title="6. מי?">
+    <Section title="4. מי?">
       <Stack spacing={1.5}>
         {small && (
           <Alert severity="warning">
@@ -435,10 +371,4 @@ function AgeSection({ rows, range, prev, country, who, isPhone }: { rows: Oleh[]
       </Stack>
     </Section>
   );
-}
-
-function Notes({ children }: { children: ReactNode }) {
-  const items = (Array.isArray(children) ? children : [children]).filter(Boolean);
-  if (items.length === 0) return null;
-  return <Typography component="ul" variant="body2" color="textSecondary" sx={{ m: 0, ps: 2.5 }}>{items}</Typography>;
 }

@@ -1,9 +1,9 @@
-// תרשימי שאלה 3 (ECharts). כלל הצבע בכל התרשימים: כחול אחד = התקופה שנבחרה, אפור = התקופה שלפני וכל ההקשר.
-// החריג היחיד הוא המפה, שבה הצבע הוא עלייה או ירידה (סולם מתפצל), כמוסבר במקרא שלה.
+// תרשימי שאלה 3 (ECharts). כלל הצבע בכל התרשימים: כחול = התקופה שנבחרה, אפור = התקופה שלפני וכל ההקשר.
+// במפה: גוונים של אותו כחול לפי מספר העולים בתקופה שנבחרה (כהה = יותר עולים).
 import type { EChartsOption } from "echarts";
-import { embedRtl, formatNumber, formatPercent, isolateLtr, rtlTooltip } from "../../lib/format";
-import { AXIS, CATEGORICAL, DIVERGING, GRID, OTHER_LABEL, TEXT, TEXT_MUTED, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import { AGE_BANDS, AROUND, type AroundLine, type Change, type MapValue, type Panel } from "./data";
+import { embedRtl, formatNumber, isolateLtr, rtlTooltip } from "../../lib/format";
+import { AXIS, CATEGORICAL, GRID, SEQUENTIAL, OTHER_LABEL, TEXT, TEXT_MUTED, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
+import { AGE_BANDS, type MapValue, type Panel } from "./data";
 import { WORLD_MAP, fromMap } from "./geo";
 import { Q3_EVENTS, monthIndex, monthLabel, type Range } from "./periods";
 
@@ -119,7 +119,7 @@ const niceCeil = (x: number) => {
 };
 
 export function panelsOption(panels: Panel[], view: Range, range: Range, ref: Range | null, shared: boolean,
-  selected: string | null, cols: number, height: number): EChartsOption {
+  selected: string | null, cols: number, height: number, totNow: number, totPrev: number): EChartsOption {
   const rows = Math.ceil(panels.length / cols);
   const max = niceCeil(Math.max(1, ...panels.map((p) => Math.max(...p.values.slice(view[0], view[1] + 1)))));
   const cellW = 100 / cols;
@@ -127,7 +127,13 @@ export function panelsOption(panels: Panel[], view: Range, range: Range, ref: Ra
   // סדר קריאה מימין לשמאל: הלוח הראשון בפינה הימנית העליונה
   const pos = (k: number) => ({ col: cols - 1 - (k % cols), row: Math.floor(k / cols) });
   const dim = (p: Panel) => selected !== null && p.name !== selected;
-  const change = (p: Panel) => (ref ? signedPercent(p.now, p.prev) : null);
+  // מתחת לשם: מספר העולים בתקופה שנבחרה והשינוי, והחלק מכלל העולים עכשיו ולפני
+  const pct = (n: number, tot: number) => `${tot ? ((n / tot) * 100).toFixed(1) : "0.0"}%`;
+  const lines = (p: Panel) => {
+    if (!ref) return `${formatNumber(p.now)} עולים`;
+    const c = signedPercent(p.now, p.prev);
+    return `${formatNumber(p.now)} עולים${c ? ` (${isolateLtr(c)})` : ""}\n${isolateLtr(pct(p.now, totNow))} מכלל העולים (היה ${isolateLtr(pct(p.prev, totPrev))})`;
+  };
 
   return {
     ...baseOption(),
@@ -143,18 +149,17 @@ export function panelsOption(panels: Panel[], view: Range, range: Range, ref: Ra
       } },
     title: panels.map((p, k) => {
       const { col, row } = pos(k);
-      const c = change(p);
       return {
-        text: p.name, subtext: c ?? "", triggerEvent: p.name !== OTHER_LABEL,
-        right: `${(cols - 1 - col) * cellW + 1}%`, top: row * cellH + 4, textAlign: "right" as const, itemGap: 2,
+        text: p.name, subtext: embedRtl(lines(p)).replace("\n", "\u202C\n\u202B"), triggerEvent: p.name !== OTHER_LABEL,
+        left: `${(col + 1) * cellW - 1.5}%`, top: row * cellH + 4, textAlign: "right" as const, itemGap: 2,
         textStyle: { fontSize: 14, fontWeight: p.name === selected ? 800 : 600, color: dim(p) ? AXIS : TEXT },
-        subtextStyle: { fontSize: 12, color: dim(p) ? AXIS : TEXT_MUTED },
+        subtextStyle: { fontSize: cols > 2 ? 12 : 11, lineHeight: 16, color: dim(p) ? AXIS : TEXT_MUTED },
       };
     }),
     visualMap: periodVisual(range, panels.map((_, k) => k)),
     grid: panels.map((_, k) => {
       const { col, row } = pos(k);
-      return { left: `${col * cellW + 3.5}%`, width: `${cellW - 5}%`, top: row * cellH + 52, height: cellH - 52 - 30, containLabel: false };
+      return { left: `${col * cellW + 3.5}%`, width: `${cellW - 5}%`, top: row * cellH + 76, height: cellH - 76 - 30, containLabel: false };
     }),
     // בטלפון התוויות לא בקצוות, כדי שלא ייגעו בתוויות של הלוח הסמוך
     xAxis: panels.map((_, k) => ({ ...timeAxis(view, cols > 2 ? 3 : 4, "", 12, cols > 2 ? 0 : 1), gridIndex: k })),
@@ -177,37 +182,22 @@ export function panelsOption(panels: Panel[], view: Range, range: Range, ref: Ra
 
 // ---------- מפה: איפה השתנה? ----------
 
-export interface Piece { label: string; color: string; min?: number; max?: number }
+export interface Piece { label: string; color: string; min: number; max?: number }
 
-/** מעגל למספר "יפה" (1, 2 או 5 כפול חזקה של 10). */
-const nice = (x: number) => {
-  const p = 10 ** Math.floor(Math.log10(Math.max(x, 1)));
-  const m = x / p;
-  return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
-};
-
-/** חמש מדרגות סביב אפס (ירידה חזקה, ירידה, כמעט ללא שינוי, עלייה, עלייה חזקה), לפי השינוי הגדול ביותר. */
-export function mapPieces(values: MapValue[]): Piece[] {
-  const m = Math.max(1, ...values.map((v) => Math.abs(v.diff)));
-  const t = Math.max(5, nice(m / 200));
-  const T = Math.max(2 * t, nice(m / 10));
-  const f = formatNumber;
-  return [
-    { label: `ירידה של ${f(T)} ומעלה`, color: DIVERGING[0], max: -T },
-    { label: `ירידה של ${f(t)} עד ${f(T)}`, color: DIVERGING[2], min: -T, max: -t },
-    { label: `שינוי קטן (עד ${f(t)})`, color: DIVERGING[3], min: -t, max: t },
-    { label: `עלייה של ${f(t)} עד ${f(T)}`, color: DIVERGING[4], min: t, max: T },
-    { label: `עלייה של ${f(T)} ומעלה`, color: DIVERGING[6], min: T },
-  ];
-}
-export const pieceOf = (pieces: Piece[], d: number) =>
-  pieces.find((p) => (p.min === undefined || d > p.min || (p.min < 0 && d === p.min)) && (p.max === undefined || d < p.max || (p.max < 0 && d <= p.max)))
-  ?? pieces[2];
+/** מספר העולים מכל ארץ בתקופה שנבחרה, בחמש מדרגות של פי 10 (סולם רציף בגוון אחד, כחול כמו התקופה שנבחרה). */
+export const MAP_PIECES: Piece[] = [
+  { label: "1-9", color: SEQUENTIAL[1], min: 1, max: 10 },
+  { label: "10-99", color: SEQUENTIAL[3], min: 10, max: 100 },
+  { label: "100-999", color: SEQUENTIAL[5], min: 100, max: 1000 },
+  { label: "1,000-9,999", color: SEQUENTIAL[7], min: 1000, max: 10000 },
+  { label: "10,000 ומעלה", color: SEQUENTIAL[9], min: 10000 },
+];
+export const pieceOf = (n: number) => MAP_PIECES.find((p) => n >= p.min && (p.max === undefined || n < p.max));
 
 export interface MapView { zoom: number; center: number[] }
 export const EUROPE: MapView = { zoom: 4.2, center: [22, 52] };
 
-export function worldOption(values: MapValue[], pieces: Piece[], selected: string | null, view: MapView | null): EChartsOption {
+export function worldOption(values: MapValue[], selected: string | null, view: MapView | null): EChartsOption {
   return {
     ...baseOption(),
     animation: false,
@@ -215,8 +205,9 @@ export function worldOption(values: MapValue[], pieces: Piece[], selected: strin
     tooltip: { ...tooltipBase(), trigger: "item", formatter: (p: unknown) => {
       const d = (p as { data?: MapValue }).data;
       if (!d) return rtlTooltip("אין עולים בשתי התקופות");
-      return rtlTooltip(`<b>${d.country}</b><br/>התקופה שנבחרה: ${formatNumber(d.nNow)} עולים<br/>התקופה שלפני: ${formatNumber(d.nPrev)} עולים<br/>` +
-        `<b>שינוי: ${isolateLtr(signedNumber(d.diff))}</b>`);
+      const pct = signedPercent(d.nNow, d.nPrev);
+      return rtlTooltip(`<b>${d.country}</b><br/>${formatNumber(d.nNow)} עולים בתקופה שנבחרה<br/>${formatNumber(d.nPrev)} בתקופה שלפני` +
+        `<br/>שינוי: ${isolateLtr(signedNumber(d.diff))}${pct ? ` (${isolateLtr(pct)})` : ""}`);
     } },
     series: [{
       type: "map", map: WORLD_MAP, roam: true, scaleLimit: { min: 1, max: 14 }, selectedMode: false, showLegendSymbol: false,
@@ -226,8 +217,8 @@ export function worldOption(values: MapValue[], pieces: Piece[], selected: strin
       emphasis: { label: { show: false }, itemStyle: { borderColor: TEXT, borderWidth: 1 } },
       label: { show: false },
       data: values.map((v) => ({
-        ...v, value: v.diff,
-        itemStyle: { areaColor: pieceOf(pieces, v.diff).color,
+        ...v, value: v.nNow,
+        itemStyle: { areaColor: pieceOf(v.nNow)?.color ?? NO_OLIM,
           ...(v.country === selected ? { borderColor: "#000000", borderWidth: 2 } : {}) },
       })),
     }],
@@ -235,137 +226,7 @@ export function worldOption(values: MapValue[], pieces: Piece[], selected: strin
 }
 export const countryFromMap = (name: string) => fromMap(name);
 
-// ---------- 3. מה השתנה? ----------
-
-export type Measure = "n" | "share";
-
-/**
- * גרף שיפוע: שני עמודים, התקופה שלפני משמאל והתקופה שנבחרה מימין (הזמן משמאל לימין), וקו לכל ארץ ביניהם.
- * שיפוע הקו הוא השינוי. שם הארץ ליד הקצה השמאלי, והמספר והשינוי ליד הקצה הימני.
- */
-export function slopeOption(items: Change[], measure: Measure, selected: string | null, isPhone: boolean, height: number): EChartsOption {
-  const val = (c: Change, now: boolean) => (measure === "n" ? (now ? c.nNow : c.nPrev) : (now ? c.now : c.prev) * 100);
-  const diff = (c: Change) => val(c, true) - val(c, false);
-  const fmt = (v: number) => (measure === "n" ? formatNumber(Math.round(v)) : `${v.toFixed(1)}%`);
-  const fmtDiff = (c: Change) => (measure === "n" ? signedNumber(diff(c)) : `${diff(c) >= 0 ? "+" : "−"}${Math.abs(diff(c)).toFixed(1)}`);
-  const dim = (c: Change) => selected !== null && c.name !== selected;
-  // הארץ שנבחרה מצוירת אחרונה, מעל כולן
-  const order = [...items.filter((c) => c.name !== selected), ...items.filter((c) => c.name === selected)];
-  const side = { fontSize: isPhone ? 12 : 13, distance: 8 };
-  // מיקום התוויות: ארצות קטנות מתקבצות בתחתית, ולכן התוויות מפוזרות אנכית במרווח קבוע (בסדר הערכים),
-  // וקו דק מחבר כל תווית לנקודה שלה
-  const top = 36;
-  const bottom = 24;
-  const max = Math.max(1, ...order.flatMap((c) => [val(c, true), val(c, false)]));
-  const px = (v: number) => top + (height - top - bottom) * (1 - v / max);
-  const spread = (now: boolean) => {
-    const gap = isPhone ? 15 : 17;
-    const ys = order.map((c, i) => ({ i, y: px(val(c, now)) })).sort((a, b) => b.y - a.y); // מלמטה למעלה
-    const dy = new Array<number>(order.length).fill(0);
-    let last = Infinity;
-    for (const { i, y } of ys) {
-      const t = Math.min(y, last - gap);
-      dy[i] = t - y;
-      last = t;
-    }
-    return dy;
-  };
-  const dyPrev = spread(false);
-  const dyNow = spread(true);
-  return {
-    ...baseOption(),
-    animationDuration: 250, animationDurationUpdate: 250,
-    legend: { show: false },
-    tooltip: { ...tooltipBase(), trigger: "item", formatter: (p: unknown) => {
-      const c = order[(p as { seriesIndex: number }).seriesIndex];
-      return rtlTooltip(`<b>${c.name}</b><br/>התקופה שנבחרה: ${formatNumber(c.nNow)} עולים (${formatPercent(c.now)})<br/>` +
-        `התקופה שלפני: ${formatNumber(c.nPrev)} עולים (${formatPercent(c.prev)})`);
-    } },
-    grid: { left: isPhone ? 110 : 170, right: isPhone ? 120 : 170, top, bottom, containLabel: false },
-    xAxis: { type: "category", data: ["התקופה שלפני", "התקופה שנבחרה"], boundaryGap: false, position: "top",
-      axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { color: TEXT, fontSize: 14, fontWeight: "bold", formatter: (v: string) => embedRtl(v) },
-      splitLine: { show: true, lineStyle: { color: AXIS } } },
-    yAxis: { type: "value", min: 0, max, show: false },
-    series: order.map((c, k) => {
-      const muted = dim(c);
-      const strong = c.name === selected;
-      return {
-        type: "line" as const, name: c.name, cursor: c.name === OTHER_LABEL ? "default" : "pointer",
-        symbol: "circle", symbolSize: strong ? 11 : 9,
-        lineStyle: { width: strong ? 3.5 : 2, color: strong ? TEXT : CONTEXT, opacity: muted ? DIM : 1 },
-        emphasis: { focus: "none" as const, lineStyle: { width: 3.5 } },
-        labelLayout: ((p: { dataIndex: number }) => ({ dy: p.dataIndex === 0 ? dyPrev[k] : dyNow[k] })) as never,
-        labelLine: { show: true, lineStyle: { color: AXIS, width: 0.8 } },
-        z: strong ? 10 : 2,
-        data: [
-          { value: val(c, false), itemStyle: { color: "#FFFFFF", borderColor: PREV, borderWidth: 2, opacity: muted ? DIM : 1 },
-            label: { ...side, show: true, position: "left" as const, color: muted ? AXIS : TEXT, fontWeight: strong ? ("bold" as const) : ("normal" as const),
-              formatter: `${c.name}   ${isolateLtr(fmt(val(c, false)))}` } },
-          { value: val(c, true), itemStyle: { color: ACCENT, borderColor: "#FFFFFF", borderWidth: 1, opacity: muted ? DIM : 1 },
-            label: { ...side, show: true, position: "right" as const, color: muted ? AXIS : TEXT, fontWeight: strong ? ("bold" as const) : ("normal" as const),
-              // המספרים מבודדים משמאל לימין, כדי שהסימן והסוגריים יישארו במקום בתוך תווית בעברית
-              formatter: isPhone ? `${c.name} ${isolateLtr(fmtDiff(c))}` : `${c.name}   ${isolateLtr(`${fmt(val(c, true))} (${fmtDiff(c)})`)}` } },
-        ],
-      };
-    }),
-  } as EChartsOption;
-}
-
-// ---------- 4. סביב האירוע ----------
-
-
-export function aroundOption(lines: AroundLine[], eventId: string | null, isPhone: boolean, who: string): EChartsOption {
-  const order = [...lines.filter((l) => l.id !== eventId), ...lines.filter((l) => l.id === eventId)]; // הנבחר מצויר אחרון, מעל
-  const xs = Array.from({ length: 2 * AROUND + 1 }, (_, k) => k - AROUND);
-  const signed = (k: number) => (k === 0 ? "0" : `${k > 0 ? "+" : "−"}${Math.abs(k)}`);
-  return {
-    ...baseOption(),
-    animationDuration: 250, animationDurationUpdate: 250,
-    legend: { show: false },
-    tooltip: { ...tooltipBase(), trigger: "axis", axisPointer: { type: "line", lineStyle: { color: AXIS } },
-      formatter: (p: unknown) => {
-        const arr = p as { seriesIndex: number; value: [number, number | null] }[];
-        if (!arr.length) return "";
-        const k = arr[0].value[0];
-        const rowsHtml = arr.filter((x) => x.value[1] !== null)
-          .sort((a, b) => (b.value[1] ?? 0) - (a.value[1] ?? 0))
-          .map((x) => {
-            const l = order[x.seriesIndex];
-            const strong = l.id === eventId;
-            return `${strong ? "<b>" : ""}${l.short}: ${formatNumber(x.value[1] ?? 0)}${strong ? "</b>" : ""}`;
-          }).join("<br/>");
-        return rtlTooltip(`<b>${k === 0 ? "חודש האירוע" : `${isolateLtr(signed(k))} חודשים מהאירוע`}</b> (${who})<br/>${rowsHtml}`);
-      } },
-    grid: { left: 64, right: isPhone ? 100 : 118, top: 32, bottom: 52, containLabel: true },
-    xAxis: { ...xAxisBase("חודשים מהאירוע"), type: "value", min: -AROUND, max: AROUND, interval: isPhone ? 6 : 3,
-      axisLabel: { color: TEXT, fontSize: 13, formatter: (v: number) => signed(v) } },
-    yAxis: { ...yAxisBase("עולים בחודש"), type: "value", min: 0, nameGap: 56,
-      axisLabel: { color: TEXT, formatter: (v: number) => formatNumber(v) } },
-    series: order.map((l, k) => {
-      const on = l.id === eventId;
-      return {
-        // רק חודשים שיש להם ערך (החודשים המכוסים רציפים), כדי שתווית הקו תעמוד בסופו
-        type: "line" as const, name: l.short, data: xs.map((x, j) => [x, l.values[j]]).filter(([, v]) => v !== null),
-        showSymbol: false, connectNulls: false,
-        triggerLineEvent: true, cursor: "pointer",
-        lineStyle: { width: on ? 3 : 1.5, color: on ? ACCENT : CONTEXT },
-        itemStyle: { color: on ? ACCENT : CONTEXT },
-        emphasis: { focus: "none" as const, lineStyle: { width: on ? 3 : 2.5 } },
-        endLabel: { show: true, formatter: embedRtl(l.short), color: on ? ACCENT : TEXT_MUTED, fontSize: isPhone ? (on ? 12 : 11) : (on ? 14 : 12),
-          fontWeight: on ? ("bold" as const) : ("normal" as const), distance: 6 },
-        labelLayout: { moveOverlap: "shiftY" as const },
-        z: on ? 10 : 2,
-        ...(k === 0 ? { markLine: { symbol: "none", silent: true, animation: false,
-          lineStyle: { type: "solid" as const, color: TEXT, width: 1 },
-          label: { formatter: "חודש האירוע", position: "end" as const, color: TEXT, fontSize: 13 },
-          data: [{ xAxis: 0 }] } } : {}),
-      };
-    }),
-  } as EChartsOption;
-}
-
-// ---------- 5. מי? ----------
+// ---------- 4. מי? ----------
 
 /**
  * עקומות גיל: לוח לגברים ולוח לנשים, באותו סולם. בכל לוח קו כחול עם מילוי לתקופה שנבחרה,

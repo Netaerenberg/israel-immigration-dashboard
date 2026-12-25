@@ -1,12 +1,10 @@
-// נתונים של שאלה 3: ספירות לפי חודש וארץ, השוואה בין שתי התקופות, וחלונות סביב אירועים.
+// נתונים של שאלה 3: ספירות לפי חודש וארץ, והשוואה בין שתי התקופות.
 import { OTHER_LABEL } from "../../lib/theme";
 import type { Oleh } from "../../lib/types";
 import { TO_MAP, onMap } from "./geo";
-import { N_MONTHS, Q3_EVENTS, monthIndex, type Range } from "./periods";
+import { N_MONTHS, monthIndex, type Range } from "./periods";
 
 export const PANELS = 6; // ארצות בתרשים המכפלות הקטנות (ועוד "אחר")
-export const TOP = 10; // ארצות בגרף השיפוע (ועוד "אחר")
-export const AROUND = 12; // חודשים לכל צד של האירוע
 export const MIN_STABLE = 100; // מתחת לזה ההתפלגות לא יציבה
 
 const zeros = () => new Array<number>(N_MONTHS).fill(0);
@@ -81,20 +79,6 @@ export function buildChanges(m: Monthly, range: Range, ref: Range): { list: Chan
   return { list, totNow, totPrev };
 }
 
-/** 10 הארצות הגדולות בשתי התקופות יחד, הארץ שנבחרה (אם אינה ביניהן) ו"אחר". */
-export function topChanges(list: Change[], totNow: number, totPrev: number, selected: string | null): Change[] {
-  const ranked = [...list].sort((a, b) => b.nNow + b.nPrev - (a.nNow + a.nPrev));
-  const top = ranked.slice(0, TOP);
-  const sel = ranked.find((c) => c.name === selected);
-  if (sel && !top.includes(sel)) top.push(sel);
-  if (ranked.length > top.length) {
-    const nNow = totNow - top.reduce((s, c) => s + c.nNow, 0);
-    const nPrev = totPrev - top.reduce((s, c) => s + c.nPrev, 0);
-    top.push({ name: OTHER_LABEL, nNow, nPrev, now: nNow / (totNow || 1), prev: nPrev / (totPrev || 1) });
-  }
-  return top;
-}
-
 // ---------- מפה ----------
 
 export interface MapValue { name: string; country: string; diff: number; nNow: number; nPrev: number }
@@ -117,29 +101,6 @@ export function buildMap(list: Change[]) {
   }
   missing.sort((a, b) => b.nNow + b.nPrev - (a.nNow + a.nPrev));
   return { values: [...values.values()], missing };
-}
-
-// ---------- סביב האירוע ----------
-
-export interface AroundLine {
-  id: string;
-  label: string;
-  short: string;
-  /** מספר העולים בחודשים −12 עד +12 מהאירוע. null = חודש בלי נתונים (מחוץ לנתונים או לסינון). */
-  values: (number | null)[];
-  cut: boolean;
-}
-
-export function buildAround(m: Monthly, country: string | null): AroundLine[] {
-  const s = seriesOf(m, country);
-  return Q3_EVENTS.map((e) => {
-    const at = monthIndex(e.year, e.month);
-    const values = Array.from({ length: 2 * AROUND + 1 }, (_, k) => {
-      const i = at - AROUND + k;
-      return i >= 0 && i < N_MONTHS && m.covered[i] ? s[i] : null;
-    });
-    return { id: e.id, label: e.label, short: e.short, values, cut: values.some((v) => v === null) };
-  });
 }
 
 // ---------- גיל ומין ----------
