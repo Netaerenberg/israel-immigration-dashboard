@@ -295,7 +295,7 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
     const nNow = v.slice(range[0], range[1] + 1).reduce((t, x) => t + x, 0);
     return { name, nNow, nPrev: 0, now: 0, prev: 0 };
   }).filter((c) => c.nNow > 0), [changes, monthly, range]);
-  const { values, missing } = useMemo(() => buildMap(list), [list]);
+  const { values } = useMemo(() => buildMap(list), [list]);
   // מצב הזום נשמר בין ציורים (בחירת ארץ לא מחזירה את המפה לתצוגה המלאה)
   const option = useMemo(() => (ready ? worldOption(values, countries, mapView ?? viewRef.current, prev !== null, isPhone) : null), [ready, values, countries, mapView, prev, isPhone]);
   const setBoth = (v: MapView | null) => { viewRef.current = v; setMapView(v); };
@@ -306,7 +306,6 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
       if (s?.zoom !== undefined && s.center) viewRef.current = { zoom: s.zoom, center: s.center };
     },
   };
-  const lost = missing.filter((c) => c.nNow > 0);
   // הארצות שנבחרו, יחד: סכום העולים לפני ואחרי
   const sel = useMemo<Change | null>(() => {
     const chosen = list.filter((c) => countries.includes(c.name));
@@ -352,11 +351,6 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
         {sel && (
           <CountryDetail c={sel} count={countries.length} values={seriesOfMany(monthly, countries)} view={view} range={range} prev={prev} eventId={eventId}
             totNow={changes ? totNow : list.reduce((t, c) => t + c.nNow, 0)} totPrev={totPrev} isPhone={isPhone} onClose={onClear} />
-        )}
-        {lost.length > 0 && (
-          <Typography variant="body2" color="textSecondary">
-            לא מוצגים במפה (אין להם גבול נפרד, או שהם כבר לא קיימים): {lost.map((c) => `${c.name} (${formatNumber(c.nNow)})`).join(", ")}.
-          </Typography>
         )}
       </Stack>
     </Section>
@@ -597,7 +591,7 @@ function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: Sl
         )}
         <Typography variant="body2" color="textSecondary">
           {formatNumber(now.withJob)} עולים עם מקצוע רשום: {formatNumber(inTop)} בעשרת המקצועות שבתרשים, ו-{formatNumber(now.withJob - inTop)} בשאר המקצועות.
-          הוצאו מהדירוג {formatNumber(now.excluded)} עולים: מקצוע לא צוין או לא מוגדר, "עובד במקצועות חופשיים", תלמידים, תלמידי ישיבה, סטודנטים, פנסיונרים ועקרות בית.
+          הוצאו מהדירוג {formatNumber(now.excluded)} עולים: מקצוע לא צוין או לא מוגדר, "עובד במקצועות חופשיים", "עצמאי", תלמידים, תלמידי ישיבה, סטודנטים, פנסיונרים ועקרות בית.
         </Typography>
       </Stack>
     </Section>
