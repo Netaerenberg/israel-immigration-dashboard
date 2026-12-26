@@ -235,7 +235,7 @@ export function ageHistOption(h: AgeHist, prev: AgeHist | null, mode: SexMode, w
       })),
       ...(before || width === 10 ? [{
         // התקופה הקודמת: קו כהה דק לרוחב כל עמודה, בגובה הערך שלה אז. וברוחב 10 שנים: הערך כתוב מעל שניהם
-        type: "custom" as const, name: "prev", silent: true, z: 5,
+        type: "custom" as const, name: "prev", silent: true, z: 5, animation: false,
         data: h.labels.map((_, i) => [i, ...now.map((s) => s.values[i]), ...(before ? before.map((s) => s.values[i]) : now.map(() => 0))]),
         renderItem: (_: unknown, api: { value: (d: number) => number; coord: (v: number[]) => number[]; size: (v: number[]) => number[] }) => {
           const i = api.value(0);
@@ -248,8 +248,9 @@ export function ageHistOption(h: AgeHist, prev: AgeHist | null, mode: SexMode, w
             const [x, yNow] = api.coord([i, vNow]);
             const yPrev = api.coord([i, vPrev])[1];
             const out: unknown[] = [];
+            // תמיד מציירים את הקו (שקוף כשהעמודה לא מודגשת), כדי שמבנה הציור לא ישתנה בין ריחוף לריחוף
             if (before) out.push({ type: "line", shape: { x1: x + center - bw / 2, y1: yPrev, x2: x + center + bw / 2, y2: yPrev },
-              style: { stroke: PREV_MARK, lineWidth: 2, opacity: dim } });
+              style: { stroke: PREV_MARK, lineWidth: 2.5, opacity: active === i ? 1 : 0 } });
             if (width === 10) {
               // הערך שייך לעמודה שלו: מעליה, ואם הסימן של התקופה הקודמת נמצא בדיוק שם, בתוך ראש העמודה בלבן.
               // בטלפון, כשיש שתי עמודות צרות, הערך מסובב לאורך העמודה ובתוכה, כדי שלא יגע בשכנה
@@ -259,7 +260,7 @@ export function ageHistOption(h: AgeHist, prev: AgeHist | null, mode: SexMode, w
               const len = vertical ? text.length * fs * 0.6 + 4 : fs + 2;
               const yBase = api.coord([i, 0])[1];
               const room = yBase - yNow;
-              const hits = before !== null && yPrev >= yNow - 6 - len && yPrev <= yNow + 3;
+              const hits = before !== null && active === i && yPrev >= yNow - 6 - len && yPrev <= yNow + 3;
               const inside = room >= len + 6 && (vertical || hits);
               // מסובב בתוך העמודה: נצמד לתחתית, רחוק מהסימנים של התקופה הקודמת (שנמצאים בדרך כלל גבוה יותר)
               const y = inside ? (vertical ? yBase - 4 : yNow + 4) : (hits ? Math.min(yPrev, yNow) : yNow) - 4;
@@ -278,8 +279,8 @@ export function ageHistOption(h: AgeHist, prev: AgeHist | null, mode: SexMode, w
 
 // ---------- 4. מקצוע ----------
 
-/** לא נכנסים לדירוג המקצועות: חסר, לא מוגדר, תלמידים, סטודנטים, פנסיונרים ועקרות בית. */
-export const NOT_A_JOB = new Set(["לא צויין", "מקצוע לא מוגדר", 'תלמיד בי"ס יסודי ותכון', "תלמיד ישיבה", "סטודנט", "פנסיונר / רנטייר", "עקרת בית"]);
+/** לא נכנסים לדירוג המקצועות: חסר, לא מוגדר, "עובד במקצועות חופשיים" (לא מקצוע מסוים), תלמידים, סטודנטים, פנסיונרים ועקרות בית. */
+export const NOT_A_JOB = new Set(["לא צויין", "מקצוע לא מוגדר", "עובד במקצועות חופשיים", 'תלמיד בי"ס יסודי ותכון', "תלמיד ישיבה", "סטודנט", "פנסיונר / רנטייר", "עקרת בית"]);
 
 /** שבירת שורות רק בין מילים (לא באמצע מילה), עד max תווים בשורה. */
 const wrapWords = (text: string, max: number) => text.split(" ").reduce<string[]>((lines, w) => {
@@ -314,7 +315,7 @@ export function jobsOption(rows: JobRow[], isPhone: boolean): EChartsOption {
       splitLine: { lineStyle: { color: GRID } } },
     yAxis: [
       { type: "category", data: names, inverse: true, position: "right", axisTick: { show: false }, axisLine: { show: false },
-        axisLabel: { color: TEXT, fontSize: isPhone ? 12 : 14, margin: 8, formatter: (v: string) => wrapWords(v, isPhone ? 11 : 22) } },
+        axisLabel: { color: TEXT, fontSize: isPhone ? 13 : 16, fontWeight: "bold", lineHeight: isPhone ? 16 : 20, margin: 8, formatter: (v: string) => wrapWords(v, isPhone ? 10 : 20) } },
       // עמודת המספרים: ציר נפרד בצד שמאל, מחוץ לאזור הקווים
       { type: "category", data: rows.map((r) => formatNumber(r.n)), inverse: true, position: "left", axisTick: { show: false }, axisLine: { show: false },
         axisLabel: { color: TEXT, fontSize: 16, fontWeight: "bold", margin: 12, align: "right" } },

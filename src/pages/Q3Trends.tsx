@@ -487,9 +487,10 @@ function AgeSection({ rows, range, prev, countries, who, isPhone, onClear }: Sli
         <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 2.5, rowGap: 0.5 }}>
           {series.map((s) => <LegendSwatch key={s.key} colors={[SEX_COLOR[s.key]]} width={16}>{SEX_NAME[s.key]}</LegendSwatch>)}
           {before && (
-            <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: "0.9rem" }}>
+            // תמיד במקום, ומוסתר כשאין קבוצת גיל מודגשת, כדי שהתרשים לא יזוז בריחוף
+            <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: "0.9rem", visibility: active === null ? "hidden" : "visible" }}>
               <svg width="18" height="10" aria-hidden><line x1="0" y1="5" x2="18" y2="5" stroke="#8A96A3" strokeWidth="2" /></svg>
-              קו אפור דק על עמודה: הערך בתקופה הקודמת ({rangeLabel(prev as Range)})
+              קו אפור על העמודה המודגשת: הערך בתקופה הקודמת ({rangeLabel(prev as Range)})
             </Box>
           )}
         </Box>
@@ -498,7 +499,7 @@ function AgeSection({ rows, range, prev, countries, who, isPhone, onClear }: Sli
           sx={{ borderRadius: 1, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 } }}>
           <Chart
             title={`גיל העולים בעת העלייה: ${who}`} option={option} height={isPhone ? 320 : 380} onEvents={events}
-            caption={`${mode === "both" ? "אחוז מכל מין בנפרד: כך משווים את התפלגות הגיל של נשים ושל גברים גם כשמספרם שונה." : "אחוז מכלל העולים בקבוצה."} ריחוף או נגיעה מציגים פרטים, לחיצה נועלת.`}
+            caption={`${mode === "both" ? "אחוז מכל מין בנפרד: כך משווים את התפלגות הגיל של נשים ושל גברים גם כשמספרם שונה." : "אחוז מכלל העולים בקבוצה."} ריחוף או נגיעה מציגים פרטים וקו אפור של התקופה הקודמת, לחיצה נועלת.`}
           />
         </Box>
       </Stack>
@@ -510,16 +511,43 @@ interface AgeDetailProps {
   h: AgeHist; series: ReturnType<typeof agePercents>; before: ReturnType<typeof agePercents> | null; active: number | null; locked: boolean;
 }
 
+/** קבוצת הגיל שבה נמצא העולה האמצעי (חציון), לפי ההיסטוגרמה. */
+function medianAge(counts: number[], labels: string[]): string {
+  const total = counts.reduce((t, v) => t + v, 0);
+  let acc = 0;
+  for (let i = 0; i < counts.length; i++) { acc += counts[i]; if (acc >= total / 2) return labels[i] === "80+" ? "80 ומעלה" : labels[i]; }
+  return "-";
+}
+
 /** התיבה הגדולה מעל התרשים: גובה קבוע, כדי שהתרשים לא יקפוץ כשהיא מתמלאת. */
 function AgeDetail({ h, series, before, active, locked }: AgeDetailProps) {
   return (
-    <Box aria-live="polite" sx={{ minHeight: { xs: 150, md: 120 }, border: 1, borderColor: "divider", borderRadius: 2, px: 2, py: 1.25, bgcolor: "#FAFBFC" }}>
+    <Box aria-live="polite" sx={{ height: { xs: 212, md: 124 }, overflow: "hidden", border: 1, borderColor: "divider", borderRadius: 2, px: 2, py: 1.25, bgcolor: "#FAFBFC" }}>
       {active === null ? (
-        <Typography variant="body1" color="textSecondary" sx={{ pt: 1 }}>רחפו, געו או לחצו על קבוצת גיל כדי לראות כאן את הפרטים שלה.</Typography>
+        <>
+          <Typography variant="body1" sx={{ fontWeight: 800 }}>
+            סך הכול: {formatNumber(h.nW + h.nM)} עולים
+          </Typography>
+          <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: { xs: 3, md: 6 }, rowGap: 1, mt: 0.5 }}>
+            {series.map((s) => {
+              const all = h.nW + h.nM;
+              return (
+                <Box key={s.key}>
+                  <Typography component="div" sx={{ color: SEX_COLOR[s.key], fontWeight: 800, fontSize: { xs: 28, md: 34 }, lineHeight: 1.15 }}>
+                    {s.key === "all" ? formatNumber(s.n) : <Ltr>{`${all ? ((s.n / all) * 100).toFixed(0) : 0}%`}</Ltr>}
+                  </Typography>
+                  <Typography variant="body2">
+                    {SEX_NAME[s.key]}{s.key === "all" ? "" : `: ${formatNumber(s.n)}`} · העולה האמצעי בגיל {medianAge(s.counts, h.labels)}
+                  </Typography>
+                </Box>
+              );
+            })}
+          </Box>
+        </>
       ) : (
         <>
           <Typography variant="body1" sx={{ fontWeight: 800 }}>
-            {h.words[active]}{locked ? " (נעול: לחצו שוב כדי לשחרר)" : ""}
+            {h.words[active]}{locked ? " · נעול (לחיצה נוספת משחררת)" : ""}
           </Typography>
           <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: { xs: 3, md: 6 }, rowGap: 1, mt: 0.5 }}>
             {series.map((s, j) => {
@@ -563,13 +591,13 @@ function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: Sl
         )}
         {option && (
           <Chart
-            title={`עשרת המקצועות הנפוצים בעת העלייה: ${who}`} option={option} height={isPhone ? 470 : 440}
+            title={`עשרת המקצועות הנפוצים בעת העלייה: ${who}`} option={option} height={isPhone ? 560 : 440}
             caption="מספר העולים בכל מקצוע, מהגדול לקטן. בריחוף: האחוז מבעלי מקצוע והשינוי מהתקופה הקודמת."
           />
         )}
         <Typography variant="body2" color="textSecondary">
           {formatNumber(now.withJob)} עולים עם מקצוע רשום: {formatNumber(inTop)} בעשרת המקצועות שבתרשים, ו-{formatNumber(now.withJob - inTop)} בשאר המקצועות.
-          הוצאו מהדירוג {formatNumber(now.excluded)} עולים: מקצוע לא צוין או לא מוגדר, תלמידים, תלמידי ישיבה, סטודנטים, פנסיונרים ועקרות בית.
+          הוצאו מהדירוג {formatNumber(now.excluded)} עולים: מקצוע לא צוין או לא מוגדר, "עובד במקצועות חופשיים", תלמידים, תלמידי ישיבה, סטודנטים, פנסיונרים ועקרות בית.
         </Typography>
       </Stack>
     </Section>
