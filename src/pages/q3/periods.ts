@@ -21,9 +21,9 @@ export function before(r: Range): Range | null {
 
 // אירועים משמעותיים לעמוד הזה, מתוך data/events.csv (העמודה id). נבחרו אירועים חד-פעמיים שיכולים להשפיע
 // על העלייה (מלחמות, מגפה, מבצעי עלייה), בלי האירועים החוזרים (חגים וחופשות). הרשימה המשותפת EVENTS לא שונתה.
+// פיגועי פריז (נוב׳ 2015) הוסרו: הנתונים מתחילים בינואר 2015, ולכן אין להם 12 חודשים קודמים להשוואה.
 export interface Q3Event { id: string; label: string; short: string; group: string; year: number; month: number }
 export const Q3_EVENTS: Q3Event[] = [
-  { id: "paris_attacks", label: "פיגועי נובמבר 2015 בפריז", short: "פיגועי פריז", group: "אירועים בעולם", year: 2015, month: 11 },
   { id: "covid_2020", label: "מגפת הקורונה", short: "קורונה", group: "אירועים בעולם", year: 2020, month: 3 },
   { id: "ukraine_invasion", label: "המלחמה בין רוסיה לאוקראינה", short: "רוסיה-אוקראינה", group: "אירועים בעולם", year: 2022, month: 2 },
   { id: "russia_mobilization", label: "גיוס חלקי ברוסיה", short: "גיוס ברוסיה", group: "אירועים בעולם", year: 2022, month: 9 },

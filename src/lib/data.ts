@@ -39,6 +39,7 @@ function decode(file: OlimFile, towns: Town[], countries: Country[], meta: Meta)
       lat: t.lat ?? null,
       lon: t.lon ?? null,
       socioIndex: c.socioYear[i],
+      job: file.jobs[c.job[i]],
     };
   }
   return out;

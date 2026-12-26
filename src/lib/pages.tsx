@@ -29,7 +29,7 @@ export const PAGES: Page[] = [
   },
   {
     path: "/q3", label: "שינויים לאורך זמן", Icon: TimelineRounded, Component: lazy(() => import("../pages/Q3Trends")),
-    question: { num: 3, text: "כיצד השתנה היקף העלייה מכל ארץ מוצא בשנים 2015-2025, ומה השתנה בהרכב העולים ובדפוסי הקליטה סביב אירועים עולמיים מרכזיים?" },
+    question: { num: 3, text: "כיצד השתנו היקף העלייה מכל ארץ מוצא והרכב הגיל, המין והמקצועות של העולים בשנים 2015-2025, סביב אירועים עולמיים מרכזיים?" },
   },
   {
     path: "/q4", label: "חיזוי", Icon: AutoGraphRounded, Component: lazy(() => import("../pages/Q4Prediction")),
