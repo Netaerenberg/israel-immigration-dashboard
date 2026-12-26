@@ -141,7 +141,10 @@ export const pieceOf = (n: number) => MAP_PIECES.find((p) => n >= p.min && (p.ma
 export interface MapView { zoom: number; center: number[] }
 export const EUROPE: MapView = { zoom: 4.2, center: [22, 52] };
 
-export function worldOption(values: MapValue[], selected: string[], view: MapView | null, hasPrev: boolean): EChartsOption {
+/** שמות ארצות מוצגים על המפה רק מ-1,000 עולים בתקופה (אחרת אלפי שמות קטנים היו מכסים את המפה). */
+export const MAP_LABEL_MIN = 1000;
+
+export function worldOption(values: MapValue[], selected: string[], view: MapView | null, hasPrev: boolean, isPhone: boolean): EChartsOption {
   return {
     ...baseOption(),
     animation: false,
@@ -160,9 +163,14 @@ export function worldOption(values: MapValue[], selected: string[], view: MapVie
       ...(view ? { zoom: view.zoom, center: view.center } : {}),
       itemStyle: { areaColor: NO_OLIM, borderColor: "#FFFFFF", borderWidth: 0.5 },
       emphasis: { label: { show: false }, itemStyle: { borderColor: TEXT, borderWidth: 1 } },
-      label: { show: false },
+      // השם בעברית, בכתב כהה עם הילה לבנה כדי שייקרא גם על הכחול הכהה. שמות שנחתכים זה בזה מוסתרים
+      // (ECharts משאיר את השם של המדינה הגדולה יותר בשטח), וזום מחזיר אותם.
+      label: { show: false, formatter: (p: unknown) => (p as { data?: MapValue }).data?.country ?? "",
+        color: TEXT, fontFamily: FONT, fontSize: isPhone ? 10 : 12, fontWeight: 600, textBorderColor: "#FFFFFF", textBorderWidth: 2.5,
+        lineHeight: isPhone ? 16 : 19 }, // שורה גבוהה מהכתב: רווח בין שמות של שכנות, כי שמות קרובים מדי מוסתרים
+      labelLayout: { hideOverlap: true },
       data: values.map((v) => ({
-        ...v, value: v.nNow,
+        ...v, value: v.nNow, label: { show: v.nNow >= MAP_LABEL_MIN },
         itemStyle: { areaColor: pieceOf(v.nNow)?.color ?? NO_OLIM,
           ...(selected.includes(v.country) ? { borderColor: "#000000", borderWidth: 2 } : {}) },
       })),
