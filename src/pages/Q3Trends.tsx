@@ -486,8 +486,9 @@ function AgeSection({ rows, range, prev, countries, who, isPhone, onClear }: Sli
         <AgeDetail h={h} series={series} before={before} active={active} locked={locked !== null} />
         <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 2.5, rowGap: 0.5 }}>
           {series.map((s) => <LegendSwatch key={s.key} colors={[SEX_COLOR[s.key]]} width={16}>{SEX_NAME[s.key]}</LegendSwatch>)}
-          {before && active !== null && (
-            <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: "0.9rem" }}>
+          {before && (
+            // תמיד במקום, ומוסתר כשאין קבוצת גיל מודגשת, כדי שהתרשים לא יזוז בריחוף
+            <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: "0.9rem", visibility: active === null ? "hidden" : "visible" }}>
               <svg width="18" height="10" aria-hidden><line x1="0" y1="5" x2="18" y2="5" stroke="#8A96A3" strokeWidth="2" /></svg>
               קו אפור על העמודה המודגשת: הערך בתקופה הקודמת ({rangeLabel(prev as Range)})
             </Box>
@@ -521,24 +522,22 @@ function medianAge(counts: number[], labels: string[]): string {
 /** התיבה הגדולה מעל התרשים: גובה קבוע, כדי שהתרשים לא יקפוץ כשהיא מתמלאת. */
 function AgeDetail({ h, series, before, active, locked }: AgeDetailProps) {
   return (
-    <Box aria-live="polite" sx={{ minHeight: { xs: 150, md: 120 }, border: 1, borderColor: "divider", borderRadius: 2, px: 2, py: 1.25, bgcolor: "#FAFBFC" }}>
+    <Box aria-live="polite" sx={{ height: { xs: 212, md: 124 }, overflow: "hidden", border: 1, borderColor: "divider", borderRadius: 2, px: 2, py: 1.25, bgcolor: "#FAFBFC" }}>
       {active === null ? (
         <>
           <Typography variant="body1" sx={{ fontWeight: 800 }}>
-            סך הכול: {formatNumber(h.nW + h.nM)} עולים <Typography component="span" variant="body2" color="textSecondary">(ריחוף, נגיעה או לחיצה על קבוצת גיל מציגים אותה כאן)</Typography>
+            סך הכול: {formatNumber(h.nW + h.nM)} עולים
           </Typography>
           <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: { xs: 3, md: 6 }, rowGap: 1, mt: 0.5 }}>
             {series.map((s) => {
               const all = h.nW + h.nM;
-              const b = before ? before.find((x) => x.key === s.key) : null;
               return (
                 <Box key={s.key}>
                   <Typography component="div" sx={{ color: SEX_COLOR[s.key], fontWeight: 800, fontSize: { xs: 28, md: 34 }, lineHeight: 1.15 }}>
                     {s.key === "all" ? formatNumber(s.n) : <Ltr>{`${all ? ((s.n / all) * 100).toFixed(0) : 0}%`}</Ltr>}
                   </Typography>
                   <Typography variant="body2">
-                    {SEX_NAME[s.key]}: {s.key === "all" ? "עולים" : `${formatNumber(s.n)} עולים`}. העולה האמצעי בגיל {medianAge(s.counts, h.labels)}
-                    {b && <> · בתקופה הקודמת: {formatNumber(b.n)}</>}
+                    {SEX_NAME[s.key]}{s.key === "all" ? "" : `: ${formatNumber(s.n)}`} · העולה האמצעי בגיל {medianAge(s.counts, h.labels)}
                   </Typography>
                 </Box>
               );
@@ -548,7 +547,7 @@ function AgeDetail({ h, series, before, active, locked }: AgeDetailProps) {
       ) : (
         <>
           <Typography variant="body1" sx={{ fontWeight: 800 }}>
-            {h.words[active]}{locked ? " (נעול: לחצו שוב כדי לשחרר)" : ""}
+            {h.words[active]}{locked ? " · נעול (לחיצה נוספת משחררת)" : ""}
           </Typography>
           <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: { xs: 3, md: 6 }, rowGap: 1, mt: 0.5 }}>
             {series.map((s, j) => {
