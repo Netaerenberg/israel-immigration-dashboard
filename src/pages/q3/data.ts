@@ -103,6 +103,21 @@ export function buildJobCounts(rows: Oleh[], period: Range | null, countries: Se
   return { counts, withJob, excluded };
 }
 
+export interface JobShares { job: number; notWorking: number; unknown: number }
+
+/** כל העולים בתקופה ובארצות שנבחרו, בשלוש קבוצות: עם מקצוע, לא עובדים, ומקצוע לא ידוע. */
+export function buildJobShares(rows: Oleh[], period: Range | null, countries: Set<string> | null, notWorking: Set<string>, unknown: Set<string>): JobShares {
+  const out: JobShares = { job: 0, notWorking: 0, unknown: 0 };
+  for (const r of rows) {
+    if (countries !== null && !countries.has(r.country)) continue;
+    if (!inRange(monthIndex(r.year, r.month), period)) continue;
+    if (unknown.has(r.job)) out.unknown++;
+    else if (notWorking.has(r.job)) out.notWorking++;
+    else out.job++;
+  }
+  return out;
+}
+
 // ---------- היסטוגרמת גיל ----------
 
 export type AgeWidth = 1 | 5 | 10;

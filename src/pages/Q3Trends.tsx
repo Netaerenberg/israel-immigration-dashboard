@@ -33,10 +33,10 @@ import { useIsPhone } from "../hooks/useIsPhone";
 import { formatNumber, formatYears, isolateLtr } from "../lib/format";
 import { OTHER_LABEL } from "../lib/theme";
 import type { Oleh } from "../lib/types";
-import { MIN_STABLE, buildAgeHist, buildChanges, buildJobCounts, buildMap, buildMonthly, seriesOfMany, type AgeHist, type AgeWidth, type Change } from "./q3/data";
+import { MIN_STABLE, buildAgeHist, buildChanges, buildJobCounts, buildJobShares, buildMap, buildMonthly, seriesOfMany, type AgeHist, type AgeWidth, type Change } from "./q3/data";
 import { loadWorld } from "./q3/geo";
 import {
-  EUROPE, MAP_PIECES, NO_OLIM, NOT_A_JOB, SEX_COLOR, SEX_NAME, ageHistOption, agePercents, countryFromMap, jobsOption, type JobRow, type SexMode, signedNumber, signedPercent, trendOption, worldOption, type MapView,
+  EUROPE, MAP_PIECES, NO_OLIM, NOT_A_JOB, NOT_WORKING, JOB_UNKNOWN, jobSharesOption, SEX_COLOR, SEX_NAME, ageHistOption, agePercents, countryFromMap, jobsOption, type JobRow, type SexMode, signedNumber, signedPercent, trendOption, worldOption, type MapView,
 } from "./q3/options";
 import {
   Q3_EVENTS, before, defaultRange, eventRange, eventsIn, monthIndex, monthLabel, rangeAfterChange, rangeLabel, windowOf, type Range,
@@ -576,6 +576,8 @@ function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: Sl
   }), [now, before]);
   const option = useMemo(() => (top.length ? jobsOption(top, isPhone) : null), [top, isPhone]);
   const inTop = top.reduce((t, r) => t + r.n, 0);
+  const shares = useMemo(() => buildJobShares(rows, range, countries, NOT_WORKING, JOB_UNKNOWN), [rows, range, countries]);
+  const sharesOpt = useMemo(() => jobSharesOption(shares, isPhone), [shares, isPhone]);
   return (
     <Section title="4. עשרת המקצועות הנפוצים" action={<WhoChip countries={countries} onClear={onClear} />}>
       <Stack spacing={1.5}>
@@ -589,9 +591,12 @@ function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: Sl
           />
         )}
         <Typography variant="body2" color="textSecondary">
-          {formatNumber(now.withJob)} עולים עם מקצוע רשום: {formatNumber(inTop)} בעשרת המקצועות שבתרשים, ו-{formatNumber(now.withJob - inTop)} בשאר המקצועות.
-          הוצאו מהדירוג {formatNumber(now.excluded)} עולים: מקצוע לא צוין או לא מוגדר, "עובד במקצועות חופשיים", "עצמאי", תלמידים, תלמידי ישיבה, סטודנטים, פנסיונרים ועקרות בית.
+          {formatNumber(inTop)} עולים בעשרת המקצועות שבתרשים, ו-{formatNumber(now.withJob - inTop)} בשאר המקצועות. "עובד במקצועות חופשיים" ו"עצמאי" אינם מקצוע מסוים, ולכן אינם בדירוג, אבל הם נספרים בפס למטה עם בעלי המקצוע.
         </Typography>
+        <Chart
+          title={`כל העולים לפי מקצוע: ${who}`} option={sharesOpt} height={isPhone ? 130 : 100}
+          caption="כל העולים בתקופה שנבחרה, בשלוש קבוצות. בריחוף: מספר העולים והאחוז."
+        />
       </Stack>
     </Section>
   );

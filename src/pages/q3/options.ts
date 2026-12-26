@@ -3,7 +3,7 @@
 import type { EChartsOption } from "echarts";
 import { embedRtl, formatNumber, isolateLtr, rtlTooltip } from "../../lib/format";
 import { AXIS, CATEGORICAL, FONT, GRID, SEQUENTIAL, TEXT, TEXT_MUTED, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import { type AgeHist, type AgeWidth, type MapValue } from "./data";
+import { type AgeHist, type AgeWidth, type JobShares, type MapValue } from "./data";
 import { WORLD_MAP, fromMap } from "./geo";
 import { Q3_EVENTS, monthIndex, monthLabel, type Range } from "./periods";
 
@@ -288,6 +288,42 @@ export function ageHistOption(h: AgeHist, prev: AgeHist | null, mode: SexMode, w
 // ---------- 4. מקצוע ----------
 
 /** לא נכנסים לדירוג המקצועות: חסר, לא מוגדר, "עובד במקצועות חופשיים" ו"עצמאי" (לא מקצוע מסוים), תלמידים, סטודנטים, פנסיונרים ועקרות בית. */
+/** פס המקצועות: מי שלא עובד מסיבה ידועה, ומי שהמקצוע שלו לא ידוע. כל השאר הם בעלי מקצוע. */
+export const NOT_WORKING = new Set(['תלמיד בי"ס יסודי ותכון', "תלמיד ישיבה", "סטודנט", "פנסיונר / רנטייר", "עקרת בית"]);
+export const JOB_UNKNOWN = new Set(["לא צויין", "מקצוע לא מוגדר"]);
+const SHARE_PARTS = [
+  { key: "job", name: "עם מקצוע", color: ACCENT, text: "#FFFFFF" },
+  { key: "notWorking", name: "לא עובדים (תלמידים, סטודנטים, פנסיונרים ועקרות בית)", color: EVERYONE, text: "#FFFFFF" },
+  { key: "unknown", name: "מקצוע לא ידוע (לא צוין או לא מוגדר)", color: NO_OLIM, text: TEXT },
+] as const;
+
+/** פס אחד של 100%: איך מתחלקים כל העולים בין בעלי מקצוע, לא עובדים ומקצוע לא ידוע. */
+export function jobSharesOption(s: JobShares, isPhone: boolean): EChartsOption {
+  const total = s.job + s.notWorking + s.unknown || 1;
+  const pct = (n: number) => (n / total) * 100;
+  return {
+    ...baseOption(),
+    animationDuration: 250, animationDurationUpdate: 250,
+    legend: { show: true, bottom: 0, right: 0, itemWidth: 14, itemHeight: 14, icon: "rect", textStyle: { color: TEXT, fontSize: isPhone ? 12 : 14 },
+      data: SHARE_PARTS.map((p) => p.name) },
+    tooltip: { ...tooltipBase(), trigger: "item", formatter: (p: unknown) => {
+      const { seriesIndex } = p as { seriesIndex: number };
+      const part = SHARE_PARTS[seriesIndex];
+      const n = s[part.key];
+      return rtlTooltip(`<b>${part.name}</b><br/>${formatNumber(n)} עולים (${isolateLtr(`${pct(n).toFixed(1)}%`)})`);
+    } },
+    grid: { left: 0, right: 0, top: 0, bottom: isPhone ? 64 : 36 },
+    xAxis: { type: "value", min: 0, max: 100, inverse: true, show: false },
+    yAxis: { type: "category", data: [""], show: false },
+    series: SHARE_PARTS.map((part) => ({
+      type: "bar", stack: "all", name: part.name, data: [pct(s[part.key])], barWidth: 34,
+      itemStyle: { color: part.color, borderColor: "#FFFFFF", borderWidth: 1 },
+      label: { show: pct(s[part.key]) >= 8, position: "inside", color: part.text, fontFamily: FONT, fontSize: 14, fontWeight: "bold",
+        formatter: () => embedRtl(`${formatNumber(s[part.key])} · ${Math.round(pct(s[part.key]))}%`) },
+    })),
+  } as EChartsOption;
+}
+
 export const NOT_A_JOB = new Set(["לא צויין", "מקצוע לא מוגדר", "עובד במקצועות חופשיים", "עצמאי", 'תלמיד בי"ס יסודי ותכון', "תלמיד ישיבה", "סטודנט", "פנסיונר / רנטייר", "עקרת בית"]);
 
 /** שבירת שורות רק בין מילים (לא באמצע מילה), עד max תווים בשורה. */
