@@ -33,10 +33,10 @@ import { useIsPhone } from "../hooks/useIsPhone";
 import { formatNumber, formatYears, isolateLtr } from "../lib/format";
 import { OTHER_LABEL } from "../lib/theme";
 import type { Oleh } from "../lib/types";
-import { MIN_STABLE, buildAgeHist, buildChanges, buildJobCounts, buildMap, buildMonthly, seriesOfMany, type AgeHist, type AgeWidth, type Change } from "./q3/data";
+import { MIN_STABLE, buildAgeHist, buildChanges, buildJobCounts, buildJobShares, buildMap, buildMonthly, seriesOfMany, type AgeHist, type AgeWidth, type Change } from "./q3/data";
 import { loadWorld } from "./q3/geo";
 import {
-  EUROPE, MAP_PIECES, NO_OLIM, NOT_A_JOB, SEX_COLOR, SEX_NAME, ageHistOption, agePercents, countryFromMap, jobsOption, type JobRow, type SexMode, signedNumber, signedPercent, trendOption, worldOption, type MapView,
+  EUROPE, MAP_PIECES, NO_OLIM, NOT_A_JOB, NOT_WORKING, JOB_UNKNOWN, jobSharesOption, SEX_COLOR, SEX_NAME, ageHistOption, agePercents, countryFromMap, jobsOption, type JobRow, type SexMode, signedNumber, signedPercent, trendOption, worldOption, type MapView,
 } from "./q3/options";
 import {
   Q3_EVENTS, before, defaultRange, eventRange, eventsIn, monthIndex, monthLabel, rangeAfterChange, rangeLabel, windowOf, type Range,
@@ -90,7 +90,7 @@ export default function Q3Trends() {
       {(rows) => (
         <Q3Body
           rows={rows} win={win} range={range} prevRange={ref} onRange={setRange} countries={countries} onCountries={setCountries}
-          onReset={() => { setRange(defaultRange(win)); setCountries([]); }}
+          onReset={() => { setRange(win); setCountries([]); }}
         />
       )}
     </QuestionPage>
@@ -164,7 +164,6 @@ interface EventBarProps {
 function EventBar({ win, range, prev, eventId, all, onEvent, onAll, onReset }: EventBarProps) {
   const events = eventsIn(win).sort((a, b) => monthIndex(a.year, a.month) - monthIndex(b.year, b.month));
   const k = events.findIndex((e) => e.id === eventId);
-  const isDefault = range[0] === defaultRange(win)[0] && range[1] === defaultRange(win)[1];
   // "כל השנים" עומד לפני האירוע הראשון ברשימה
   const step = (d: number) => {
     if (k === 0 && d < 0) return onAll();
@@ -203,7 +202,7 @@ function EventBar({ win, range, prev, eventId, all, onEvent, onAll, onReset }: E
         <span><strong>{all ? "כל העולים:" : "התקופה שנבחרה:"}</strong> {rangeLabel(range)}</span>
         {!all && <span><strong>לעומת:</strong> {prev ? rangeLabel(prev) : "אין נתונים"}</span>}
       </Box>
-      <Button size="small" variant="outlined" color="inherit" startIcon={<RestartAltRounded />} onClick={onReset} disabled={isDefault}
+      <Button size="small" variant="outlined" color="inherit" startIcon={<RestartAltRounded />} onClick={onReset} disabled={all}
         sx={{ ms: "auto", "&.Mui-disabled": { color: "inherit", opacity: 0.5 } }}>איפוס</Button>
     </Box>
   );
@@ -295,7 +294,7 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
     const nNow = v.slice(range[0], range[1] + 1).reduce((t, x) => t + x, 0);
     return { name, nNow, nPrev: 0, now: 0, prev: 0 };
   }).filter((c) => c.nNow > 0), [changes, monthly, range]);
-  const { values, missing } = useMemo(() => buildMap(list), [list]);
+  const { values } = useMemo(() => buildMap(list), [list]);
   // מצב הזום נשמר בין ציורים (בחירת ארץ לא מחזירה את המפה לתצוגה המלאה)
   const option = useMemo(() => (ready ? worldOption(values, countries, mapView ?? viewRef.current, prev !== null, isPhone) : null), [ready, values, countries, mapView, prev, isPhone]);
   const setBoth = (v: MapView | null) => { viewRef.current = v; setMapView(v); };
@@ -306,7 +305,6 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
       if (s?.zoom !== undefined && s.center) viewRef.current = { zoom: s.zoom, center: s.center };
     },
   };
-  const lost = missing.filter((c) => c.nNow > 0);
   // הארצות שנבחרו, יחד: סכום העולים לפני ואחרי
   const sel = useMemo<Change | null>(() => {
     const chosen = list.filter((c) => countries.includes(c.name));
@@ -352,11 +350,6 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
         {sel && (
           <CountryDetail c={sel} count={countries.length} values={seriesOfMany(monthly, countries)} view={view} range={range} prev={prev} eventId={eventId}
             totNow={changes ? totNow : list.reduce((t, c) => t + c.nNow, 0)} totPrev={totPrev} isPhone={isPhone} onClose={onClear} />
-        )}
-        {lost.length > 0 && (
-          <Typography variant="body2" color="textSecondary">
-            לא מוצגים במפה (אין להם גבול נפרד, או שהם כבר לא קיימים): {lost.map((c) => `${c.name} (${formatNumber(c.nNow)})`).join(", ")}.
-          </Typography>
         )}
       </Stack>
     </Section>
@@ -583,6 +576,8 @@ function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: Sl
   }), [now, before]);
   const option = useMemo(() => (top.length ? jobsOption(top, isPhone) : null), [top, isPhone]);
   const inTop = top.reduce((t, r) => t + r.n, 0);
+  const shares = useMemo(() => buildJobShares(rows, range, countries, NOT_WORKING, JOB_UNKNOWN), [rows, range, countries]);
+  const sharesOpt = useMemo(() => jobSharesOption(shares, isPhone), [shares, isPhone]);
   return (
     <Section title="4. עשרת המקצועות הנפוצים" action={<WhoChip countries={countries} onClear={onClear} />}>
       <Stack spacing={1.5}>
@@ -596,9 +591,12 @@ function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: Sl
           />
         )}
         <Typography variant="body2" color="textSecondary">
-          {formatNumber(now.withJob)} עולים עם מקצוע רשום: {formatNumber(inTop)} בעשרת המקצועות שבתרשים, ו-{formatNumber(now.withJob - inTop)} בשאר המקצועות.
-          הוצאו מהדירוג {formatNumber(now.excluded)} עולים: מקצוע לא צוין או לא מוגדר, "עובד במקצועות חופשיים", תלמידים, תלמידי ישיבה, סטודנטים, פנסיונרים ועקרות בית.
+          {formatNumber(inTop)} עולים בעשרת המקצועות שבתרשים, ו-{formatNumber(now.withJob - inTop)} בשאר המקצועות. "עובד במקצועות חופשיים" ו"עצמאי" אינם מקצוע מסוים, ולכן אינם בדירוג, אבל הם נספרים בפס למטה עם בעלי המקצוע.
         </Typography>
+        <Chart
+          title={`כל העולים לפי מקצוע: ${who}`} option={sharesOpt} height={isPhone ? 130 : 100}
+          caption="כל העולים בתקופה שנבחרה, בשלוש קבוצות. בריחוף: מספר העולים והאחוז."
+        />
       </Stack>
     </Section>
   );
