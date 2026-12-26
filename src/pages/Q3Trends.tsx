@@ -328,7 +328,7 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
         {option && (
           <Chart
             title="מספר העולים מכל ארץ בתקופה שנבחרה" option={option} height={isPhone ? 230 : 420} onEvents={events}
-            caption="ככל שהכחול כהה יותר, הגיעו יותר עולים. שמות מוצגים לארצות עם 1,000 עולים ומעלה. לחצו על ארץ אחת או יותר כדי לראות את הפרטים מתחת למפה."
+            caption="ככל שהכחול כהה יותר, הגיעו יותר עולים. שמות מוצגים לארצות עם 250 עולים ומעלה. לחצו על ארץ אחת או יותר כדי לראות את הפרטים מתחת למפה."
           />
         )}
         <Box role="list" aria-label="מקרא המפה: מספר עולים" sx={{ display: "flex", flexWrap: "wrap", columnGap: 2.5, rowGap: 0.75 }}>

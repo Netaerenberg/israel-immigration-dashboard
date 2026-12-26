@@ -141,8 +141,8 @@ export const pieceOf = (n: number) => MAP_PIECES.find((p) => n >= p.min && (p.ma
 export interface MapView { zoom: number; center: number[] }
 export const EUROPE: MapView = { zoom: 4.2, center: [22, 52] };
 
-/** שמות ארצות מוצגים על המפה רק מ-1,000 עולים בתקופה (אחרת אלפי שמות קטנים היו מכסים את המפה). */
-export const MAP_LABEL_MIN = 1000;
+/** שמות ארצות מוצגים על המפה רק מ-250 עולים בתקופה (אחרת אלפי שמות קטנים היו מכסים את המפה). */
+export const MAP_LABEL_MIN = 250;
 
 export function worldOption(values: MapValue[], selected: string[], view: MapView | null, hasPrev: boolean, isPhone: boolean): EChartsOption {
   return {
