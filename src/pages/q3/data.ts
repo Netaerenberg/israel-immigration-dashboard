@@ -1,10 +1,8 @@
 // נתונים של שאלה 3: ספירות לפי חודש וארץ, והשוואה בין שתי התקופות.
-import { OTHER_LABEL } from "../../lib/theme";
 import type { Oleh } from "../../lib/types";
 import { TO_MAP, onMap } from "./geo";
 import { N_MONTHS, monthIndex, type Range } from "./periods";
 
-export const PANELS = 6; // ארצות בתרשים המכפלות הקטנות (ועוד "אחר")
 export const MIN_STABLE = 100; // מתחת לזה ההתפלגות לא יציבה
 
 const zeros = () => new Array<number>(N_MONTHS).fill(0);
@@ -36,27 +34,6 @@ export function buildMonthly(rows: Oleh[], covered: (i: number) => boolean): Mon
 export const seriesOf = (m: Monthly, country: string | null) =>
   country === null ? m.all : m.byCountry.get(country) ?? zeros();
 
-// ---------- מכפלות קטנות ----------
-
-export interface Panel { name: string; values: number[]; now: number; prev: number }
-
-/** 6 הארצות הגדולות בחלון המוצג, הארץ שנבחרה (אם אינה ביניהן) ו"אחר". */
-export function buildPanels(m: Monthly, view: Range, range: Range, ref: Range | null, selected: string | null): Panel[] {
-  const ranked = [...m.byCountry.entries()].sort((a, b) => sum(b[1], view) - sum(a[1], view)).filter(([, v]) => sum(v, view) > 0);
-  const top = ranked.slice(0, PANELS);
-  if (selected && !top.some(([n]) => n === selected)) {
-    const s = ranked.find(([n]) => n === selected);
-    if (s) top.push(s);
-  }
-  const other = m.all.map((v, i) => v - top.reduce((s, [, a]) => s + a[i], 0));
-  const make = (name: string, values: number[]): Panel => ({
-    name, values, now: sum(values, range), prev: ref ? sum(values, ref) : 0,
-  });
-  const panels = top.map(([n, v]) => make(n, v));
-  if (ranked.length > top.length) panels.push(make(OTHER_LABEL, other));
-  return panels;
-}
-
 // ---------- השוואה בין התקופות ----------
 
 export interface Change {
@@ -77,15 +54,6 @@ export function buildChanges(m: Monthly, range: Range, ref: Range): { list: Chan
     return { name, nNow, nPrev, now: nNow / (totNow || 1), prev: nPrev / (totPrev || 1) };
   }).filter((c) => c.nNow + c.nPrev > 0);
   return { list, totNow, totPrev };
-}
-
-/** 10 הארצות שהשתנו הכי הרבה (במספר העולים, לשני הכיוונים), והארץ שנבחרה אם אינה ביניהן. ממוינות מהעלייה הגדולה לירידה הגדולה. */
-export function topMovers(list: Change[], selected: string | null, n = 10): Change[] {
-  const d = (c: Change) => c.nNow - c.nPrev;
-  const top = [...list].sort((a, b) => Math.abs(d(b)) - Math.abs(d(a))).slice(0, n);
-  const sel = list.find((c) => c.name === selected);
-  if (sel && !top.includes(sel)) top.push(sel);
-  return top.sort((a, b) => d(b) - d(a));
 }
 
 // ---------- מפה ----------
