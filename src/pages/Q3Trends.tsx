@@ -90,7 +90,7 @@ export default function Q3Trends() {
       {(rows) => (
         <Q3Body
           rows={rows} win={win} range={range} prevRange={ref} onRange={setRange} countries={countries} onCountries={setCountries}
-          onReset={() => { setRange(defaultRange(win)); setCountries([]); }}
+          onReset={() => { setRange(win); setCountries([]); }}
         />
       )}
     </QuestionPage>
@@ -164,7 +164,6 @@ interface EventBarProps {
 function EventBar({ win, range, prev, eventId, all, onEvent, onAll, onReset }: EventBarProps) {
   const events = eventsIn(win).sort((a, b) => monthIndex(a.year, a.month) - monthIndex(b.year, b.month));
   const k = events.findIndex((e) => e.id === eventId);
-  const isDefault = range[0] === defaultRange(win)[0] && range[1] === defaultRange(win)[1];
   // "כל השנים" עומד לפני האירוע הראשון ברשימה
   const step = (d: number) => {
     if (k === 0 && d < 0) return onAll();
@@ -203,7 +202,7 @@ function EventBar({ win, range, prev, eventId, all, onEvent, onAll, onReset }: E
         <span><strong>{all ? "כל העולים:" : "התקופה שנבחרה:"}</strong> {rangeLabel(range)}</span>
         {!all && <span><strong>לעומת:</strong> {prev ? rangeLabel(prev) : "אין נתונים"}</span>}
       </Box>
-      <Button size="small" variant="outlined" color="inherit" startIcon={<RestartAltRounded />} onClick={onReset} disabled={isDefault}
+      <Button size="small" variant="outlined" color="inherit" startIcon={<RestartAltRounded />} onClick={onReset} disabled={all}
         sx={{ ms: "auto", "&.Mui-disabled": { color: "inherit", opacity: 0.5 } }}>איפוס</Button>
     </Box>
   );
