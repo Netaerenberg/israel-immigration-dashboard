@@ -67,7 +67,7 @@ const avgIn = (v: number[], r: Range) => v.slice(r[0], r[1] + 1).reduce((t, x) =
  * events: משולשים לאירועים על הציר (בתרשים הראשי בלבד).
  */
 export function trendOption(values: number[], view: Range, range: Range, ref: Range | null, eventId: string | null,
-  isPhone: boolean, who: string, events = true): EChartsOption {
+  isPhone: boolean, who: string, events = true, band = true): EChartsOption {
   const data = values.map((v, i) => [i, v]).filter(([i]) => i >= view[0] && i <= view[1]);
   const visible = events ? Q3_EVENTS.filter((e) => { const i = monthIndex(e.year, e.month); return i >= view[0] && i <= view[1]; }) : [];
   const chosen = Q3_EVENTS.find((e) => e.id === eventId && monthIndex(e.year, e.month) >= view[0] && monthIndex(e.year, e.month) <= view[1]);
@@ -77,7 +77,8 @@ export function trendOption(values: number[], view: Range, range: Range, ref: Ra
   const pct = before !== null ? signedPercent(now, before) : null;
   const avgLine = (r: Range, v: number, color: string, text: string, dashed: boolean) => [
     { coord: [r[0] - 0.5, v], lineStyle: { color, width: 2.5, type: dashed ? ("dashed" as const) : ("solid" as const) },
-      label: { show: true, position: "insideEndTop" as const, formatter: embedRtl(text), color, fontSize: 12, fontWeight: "bold" as const } },
+      label: { show: true, position: "insideEndTop" as const, formatter: embedRtl(text), color, fontSize: 12, fontWeight: "bold" as const,
+        backgroundColor: "rgba(255,255,255,0.92)", borderColor: color, borderWidth: 1, borderRadius: 3, padding: [3, 6], distance: 6 } },
     { coord: [r[1] + 0.5, v] },
   ];
   return {
@@ -102,7 +103,7 @@ export function trendOption(values: number[], view: Range, range: Range, ref: Ra
     series: [
       {
         type: "line", data, showSymbol: false, lineStyle: { width: 1.5 }, areaStyle: { opacity: 0.16 },
-        markArea: bands(range, ref, !isPhone),
+        ...(band ? { markArea: bands(range, ref, !isPhone) } : {}),
         markLine: { symbol: "none", silent: true, animation: false, data: [
           ...(chosen ? [{ xAxis: monthIndex(chosen.year, chosen.month), lineStyle: { type: "solid" as const, color: TEXT, width: 1.5 },
             label: { formatter: embedRtl(chosen.short), position: "end" as const, color: TEXT, fontSize: 13, fontWeight: "bold" as const } }] : []),
@@ -140,17 +141,18 @@ export const pieceOf = (n: number) => MAP_PIECES.find((p) => n >= p.min && (p.ma
 export interface MapView { zoom: number; center: number[] }
 export const EUROPE: MapView = { zoom: 4.2, center: [22, 52] };
 
-export function worldOption(values: MapValue[], selected: string | null, view: MapView | null): EChartsOption {
+export function worldOption(values: MapValue[], selected: string[], view: MapView | null, hasPrev: boolean): EChartsOption {
   return {
     ...baseOption(),
     animation: false,
     legend: { show: false },
     tooltip: { ...tooltipBase(), trigger: "item", formatter: (p: unknown) => {
       const d = (p as { data?: MapValue }).data;
-      if (!d) return rtlTooltip("אין עולים בשתי התקופות");
+      if (!d) return rtlTooltip(hasPrev ? "אין עולים בשתי התקופות" : "אין עולים");
+      if (!hasPrev) return rtlTooltip(`<b>${d.country}</b><br/>${formatNumber(d.nNow)} עולים<br/>לחצו כדי לבחור`);
       const pct = signedPercent(d.nNow, d.nPrev);
       return rtlTooltip(`<b>${d.country}</b><br/>${formatNumber(d.nNow)} עולים בתקופה שנבחרה<br/>${formatNumber(d.nPrev)} בתקופה שלפני` +
-        `<br/>שינוי: ${isolateLtr(signedNumber(d.diff))}${pct ? ` (${isolateLtr(pct)})` : ""}`);
+        `<br/>שינוי: ${isolateLtr(signedNumber(d.diff))}${pct ? ` (${isolateLtr(pct)})` : ""}<br/>לחצו כדי לבחור`);
     } },
     series: [{
       type: "map", map: WORLD_MAP, roam: true, scaleLimit: { min: 1, max: 14 }, selectedMode: false, showLegendSymbol: false,
@@ -162,7 +164,7 @@ export function worldOption(values: MapValue[], selected: string | null, view: M
       data: values.map((v) => ({
         ...v, value: v.nNow,
         itemStyle: { areaColor: pieceOf(v.nNow)?.color ?? NO_OLIM,
-          ...(v.country === selected ? { borderColor: "#000000", borderWidth: 2 } : {}) },
+          ...(selected.includes(v.country) ? { borderColor: "#000000", borderWidth: 2 } : {}) },
       })),
     }],
   } as EChartsOption;
@@ -173,55 +175,142 @@ export const countryFromMap = (name: string) => fromMap(name);
 
 export interface Ages { men: number[]; women: number[]; n: number }
 
+const WOMEN = CATEGORICAL[1]; // כתום Okabe-Ito: יותר נשים
+const MEN = CATEGORICAL[0]; // כחול Okabe-Ito: יותר גברים
+
+export const womenShare = (g: Ages, i: number) => (g.men[i] + g.women[i] > 0 ? (g.women[i] / (g.men[i] + g.women[i])) * 100 : null);
+export const ageLabel = (i: number) => (AGE_BANDS[i] === 80 ? "80+" : `${AGE_BANDS[i]}-${AGE_BANDS[i] + 4}`);
+
 /**
- * גיל ומין בעיגולים: שורה לנשים ושורה לגברים, עיגול לכל קבוצת גיל. שטח העיגול = אחוז מכלל העולים בתקופה.
- * עיגול כחול מלא = התקופה שנבחרה, טבעת אפורה = התקופה שלפני. משווים מין לפי השורות, וגיל לאורך השורה.
- * בטלפון התרשים עומד: עמודה לנשים ועמודה לגברים, והגילים מלמעלה למטה.
+ * 3. מי? "מאזן" נשים וגברים בכל גיל. לכל קבוצת גיל יש מקל שיוצא מקו האמצע (חצי נשים, חצי גברים):
+ * למעלה בכתום כשיש בה יותר נשים, ולמטה בכחול כשיש יותר גברים. אורך המקל = גודל הפער, וגודל העיגול בקצה =
+ * כמה עולים בגיל הזה מתוך כלל העולים. כך תרשים אחד מראה גם את ההבדל בין המינים בכל גיל וגם אילו גילים גדולים.
+ * הציר קבוע (30%-70%) כדי לא להגדיל פערים קטנים. טבעת אפורה = התקופה שלפני. בטלפון התרשים עומד.
  */
-export function bubbleOption(now: Ages, prev: Ages | null, isPhone: boolean, height: number): EChartsOption {
-  const label = (a: number) => (a === 80 ? "80+" : `${a}-${a + 4}`);
-  const ages = AGE_BANDS.map(label);
-  const rows = [{ name: "נשים", key: "women" as const }, { name: "גברים", key: "men" as const }];
-  const total = (g: Ages, k: "men" | "women") => g[k].reduce((t, v) => t + v, 0);
-  const rowLabel = rows.map((r) => `${r.name} ${isolateLtr(`${total(now, r.key).toFixed(0)}%`)}`);
-  const max = Math.max(0.1, ...rows.flatMap((r) => [...now[r.key], ...(prev ? prev[r.key] : [])]));
-  // הקוטר של העיגול הגדול ביותר: כמעט כל התא
-  const cell = isPhone ? (height - 110) / ages.length : 52;
-  const size = (v: number) => Math.max(2, Math.sqrt(v / max) * cell * 0.95);
-  const point = (r: number, a: number) => (isPhone ? [r, a] : [a, r]);
-  const series = (g: Ages, name: string, style: Record<string, unknown>, z: number) => ({
-    type: "scatter" as const, name, z,
-    data: rows.flatMap((r, ri) => g[r.key].map((v, ai) => ({ value: [...point(ri, ai), v], symbolSize: size(v) }))),
-    itemStyle: style,
-    label: { show: !isPhone && name === "התקופה שנבחרה", position: "bottom" as const, distance: 4, fontSize: 11, color: TEXT_MUTED,
-      formatter: (p: { value: number[] }) => (p.value[2] >= 1 ? `${p.value[2].toFixed(1)}%` : "") },
-    labelLayout: { hideOverlap: true },
+export function balanceOption(now: Ages, prev: Ages | null, isPhone: boolean, height: number, minCount: number): EChartsOption {
+  const ages = AGE_BANDS.map((_, i) => ageLabel(i));
+  const share = (g: Ages, i: number) => g.men[i] + g.women[i];
+  const max = Math.max(0.1, ...ages.map((_, i) => share(now, i)), ...(prev ? ages.map((_, i) => share(prev, i)) : []));
+  const maxD = isPhone ? Math.min(28, (height - 120) / ages.length) : 44;
+  const size = (v: number) => Math.max(6, Math.sqrt(v / max) * maxD);
+  const clamp = (v: number) => Math.min(69, Math.max(31, v));
+  const pt = (i: number, w: number) => (isPhone ? [clamp(w), i] : [i, clamp(w)]);
+  const count = (g: Ages, i: number) => Math.round((share(g, i) / 100) * g.n);
+  const w = ages.map((_, i) => womenShare(now, i));
+  const colorOf = (v: number | null) => (v === null ? TEXT_MUTED : v >= 50 ? WOMEN : MEN);
+  const faded = (g: Ages, i: number) => count(g, i) < minCount;
+  // המקלות: עמודה דקה מוערמת, בסיס שקוף מ-30% עד הקצה הקרוב לאמצע, ומעליו הפער מהאמצע
+  const stem = (base: boolean) => ({
+    type: "bar" as const, stack: "stem", barWidth: isPhone ? 3 : 4, silent: true, z: 2, tooltip: { show: false },
+    data: w.map((v, i) => {
+      const c = v === null ? 50 : clamp(v);
+      return base ? Math.min(c, 50) - 30 : { value: Math.abs(c - 50), itemStyle: { color: colorOf(v), opacity: faded(now, i) ? 0.35 : 0.9 } };
+    }),
+    itemStyle: base ? { color: "transparent" } : undefined,
   });
-  const catAxis = (data: string[], name: string, extra: Record<string, unknown> = {}) => ({
-    type: "category" as const, data, name, nameLocation: "middle" as const, nameTextStyle: { color: TEXT, fontSize: 14 },
-    axisTick: { show: false }, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: GRID } },
-    axisLabel: { color: TEXT, fontSize: 13 }, ...extra,
+  const points = (g: Ages, isNow: boolean) => ages.flatMap((_, i) => {
+    const v = womenShare(g, i);
+    if (v === null) return [];
+    return [{
+      value: [...pt(i, v), v, share(g, i), count(g, i)], symbolSize: size(share(g, i)),
+      itemStyle: isNow ? { color: colorOf(v), opacity: faded(g, i) ? 0.35 : 1 } : undefined,
+      label: isNow ? { position: (isPhone ? (v >= 50 ? "right" : "left") : (v >= 50 ? "top" : "bottom")) as "top" } : undefined,
+    }];
   });
-  const ageAxis = catAxis(ages, "גיל", { nameGap: isPhone ? 48 : 30 });
-  const sexAxis = catAxis(rowLabel, "", { axisLabel: { color: TEXT, fontSize: 15, fontWeight: "bold" }, inverse: !isPhone });
+  const tip = (period: string) => (p: unknown) => {
+    const v = (p as { value: number[] }).value;
+    const i = isPhone ? v[1] : v[0];
+    return rtlTooltip(`<b>גיל ${embedRtl(ages[i])}, ${period}</b><br/>נשים: ${isolateLtr(`${v[2].toFixed(0)}%`)}, גברים: ${isolateLtr(`${(100 - v[2]).toFixed(0)}%`)}` +
+      `<br/>${formatNumber(v[4])} עולים (${isolateLtr(`${v[3].toFixed(1)}%`)} מכלל העולים)${v[4] < minCount ? "<br/>מעט עולים: האחוז לא יציב" : ""}`);
+  };
+  const valueAxis = {
+    type: "value" as const, min: 30, max: 70, interval: 10, name: "נשים מתוך העולים בגיל", nameLocation: "middle" as const,
+    nameGap: isPhone ? 30 : 48, nameTextStyle: { color: TEXT, fontSize: 14 },
+    axisLabel: { color: TEXT, formatter: (v: number) => `${v}%` }, splitLine: { lineStyle: { color: GRID } },
+  };
+  const catAxis = {
+    type: "category" as const, data: ages, name: "גיל", nameLocation: "middle" as const, nameGap: isPhone ? 50 : 32,
+    nameTextStyle: { color: TEXT, fontSize: 14 }, axisTick: { show: false }, axisLine: { show: false },
+    axisLabel: { color: TEXT, fontSize: isPhone ? 12 : 13 }, inverse: isPhone,
+  };
+  const half = isPhone ? "xAxis" : "yAxis";
+  const areaLabel = (text: string, color: string, pos: string) => ({ show: true, position: pos, formatter: embedRtl(text), color, fontSize: 14, fontWeight: "bold" as const });
+  // ציר הערכים של העמודות מתחיל ב-30, ולכן הבסיס השקוף מחושב מ-30
+  const barAxis = isPhone ? { xAxis: { ...valueAxis }, yAxis: catAxis } : { xAxis: catAxis, yAxis: { ...valueAxis } };
   return {
     ...baseOption(),
-    animationDuration: 250, animationDurationUpdate: 250,
-    legend: { bottom: 0, right: 10, orient: isPhone ? "vertical" : "horizontal", data: ["התקופה שנבחרה", ...(prev ? ["התקופה שלפני"] : [])], textStyle: { color: TEXT } },
-    tooltip: { ...tooltipBase(), trigger: "item", formatter: (p: unknown) => {
-      const v = (p as { value: number[] }).value;
-      const ri = isPhone ? v[0] : v[1];
-      const ai = isPhone ? v[1] : v[0];
-      const r = rows[ri];
-      return rtlTooltip(`<b>${r.name}, גיל ${embedRtl(ages[ai])}</b><br/>התקופה שנבחרה: ${now[r.key][ai].toFixed(1)}%` +
-        (prev ? `<br/>התקופה שלפני: ${prev[r.key][ai].toFixed(1)}%` : ""));
-    } },
-    grid: isPhone ? { left: 60, right: 16, top: 30, bottom: 70 } : { left: 110, right: 24, top: 24, bottom: 76 },
-    xAxis: isPhone ? { ...sexAxis, position: "top" as const } : ageAxis,
-    yAxis: isPhone ? { ...ageAxis, inverse: true } : sexAxis,
+    animationDuration: 300, animationDurationUpdate: 300,
+    legend: { show: false },
+    tooltip: { ...tooltipBase(), trigger: "item" },
+    grid: isPhone ? { left: 56, right: 14, top: 34, bottom: 52 } : { left: 70, right: 20, top: 22, bottom: 52 },
+    xAxis: [barAxis.xAxis, { ...barAxis.xAxis, show: false, ...(isPhone ? { min: 0, max: 40 } : {}) }],
+    yAxis: [barAxis.yAxis, { ...barAxis.yAxis, show: false, ...(isPhone ? {} : { min: 0, max: 40 }) }],
     series: [
-      series(now, "התקופה שנבחרה", { color: ACCENT, opacity: 0.9 }, 2),
-      ...(prev ? [series(prev, "התקופה שלפני", { color: "rgba(0,0,0,0)", borderColor: PREV, borderWidth: 1.5 }, 3)] : []),
+      { ...stem(true), xAxisIndex: 1, yAxisIndex: 1 },
+      { ...stem(false), xAxisIndex: 1, yAxisIndex: 1 },
+      ...(prev ? [{
+        type: "scatter" as const, name: "התקופה שלפני", data: points(prev, false), z: 4,
+        itemStyle: { color: "transparent", borderColor: PREV, borderWidth: 1.5, borderType: "dashed" as const }, tooltip: { formatter: tip("התקופה שלפני") },
+      }] : []),
+      {
+        type: "scatter" as const, name: "התקופה שנבחרה", data: points(now, true), z: 3,
+        itemStyle: { borderColor: "#FFFFFF", borderWidth: 1.5 }, tooltip: { formatter: tip("התקופה שנבחרה") },
+        label: { show: true, distance: 4, fontSize: isPhone ? 11 : 12, fontWeight: "bold" as const, color: TEXT,
+          formatter: (p: { value: number[] }) => `${p.value[2].toFixed(0)}%` },
+        labelLayout: { hideOverlap: true },
+        markLine: { symbol: "none", silent: true, animation: false, data: [{ [half]: 50, lineStyle: { color: TEXT, width: 1.5, type: "solid" as const },
+          label: { show: !isPhone, position: "insideEndTop", formatter: "חצי-חצי", color: TEXT, fontSize: 12 } }] },
+        markArea: { silent: true, data: [
+          [{ [half]: 50, itemStyle: { color: "rgba(230,159,0,0.08)" }, label: areaLabel("יותר נשים", "#8A5F00", isPhone ? "insideTopRight" : "insideTopLeft") }, { [half]: 70 }],
+          [{ [half]: 30, itemStyle: { color: "rgba(0,114,178,0.06)" }, label: areaLabel("יותר גברים", MEN, isPhone ? "insideTopLeft" : "insideBottomLeft") }, { [half]: 50 }],
+        ] },
+      },
     ],
+  } as EChartsOption;
+}
+
+// ---------- 4. מה הם עושים? ----------
+
+const JOB_MISSING = new Set(["אחר"]); // "לא צוין" לא נכנס לתרשים בכלל
+
+/**
+ * מקצוע במפת ריבועים (treemap): כל ריבוע הוא קבוצת מקצוע, והשטח שלו = אחוז העולים בקבוצה. כחול כהה יותר = קבוצה
+ * גדולה יותר; "לא צוין" ו"אחר" באפור. בכל ריבוע כתוב האחוז, ואם יש תקופה קודמת גם השינוי בנקודות אחוז.
+ */
+export function jobsOption(now: { groups: string[]; counts: number[]; n: number }, prev: { counts: number[]; n: number } | null, isPhone: boolean): EChartsOption {
+  // האחוזים מתוך העולים שהמקצוע שלהם ידוע
+  const skip = now.groups.indexOf("לא צוין");
+  const known = (g: { counts: number[]; n: number }) => g.n - (skip >= 0 ? g.counts[skip] : 0);
+  const pct = (c: number, n: number) => (n ? (c / n) * 100 : 0);
+  const items = now.groups.map((g, i) => ({ g, i, p: pct(now.counts[i], known(now)), q: prev ? pct(prev.counts[i], known(prev)) : null }))
+    .filter((x) => x.i !== skip && now.counts[x.i] > 0).sort((a, b) => b.p - a.p);
+  const ranked = items.filter((x) => !JOB_MISSING.has(x.g));
+  const shade = (k: number) => SEQUENTIAL[Math.max(3, 9 - Math.round((k / Math.max(1, ranked.length - 1)) * 6))];
+  const pp = (d: number) => `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}`;
+  return {
+    ...baseOption(),
+    legend: { show: false },
+    tooltip: { ...tooltipBase(), trigger: "item", formatter: (p: unknown) => {
+      const d = (p as { data: { name: string; value: number; p: number; q: number | null } }).data;
+      return rtlTooltip(`<b>${d.name}</b><br/>${formatNumber(d.value)} עולים, ${isolateLtr(`${d.p.toFixed(1)}%`)} מהעולים שהמקצוע שלהם ידוע` +
+        (d.q !== null ? `<br/>בתקופה שלפני: ${isolateLtr(`${d.q.toFixed(1)}%`)}<br/>שינוי: ${isolateLtr(pp(d.p - d.q))} נקודות אחוז` : ""));
+    } },
+    series: [{
+      type: "treemap", roam: false, nodeClick: false, breadcrumb: { show: false }, left: 0, right: 0, top: 0, bottom: 0,
+      itemStyle: { borderColor: "#FFFFFF", borderWidth: 2, gapWidth: 2 },
+      label: { show: true, overflow: isPhone ? "break" : "truncate", fontSize: isPhone ? 11 : 13, lineHeight: isPhone ? 14 : 17 },
+      upperLabel: { show: false },
+      data: items.map((x) => {
+        const k = ranked.indexOf(x);
+        const color = k === -1 ? NO_OLIM : shade(k);
+        const dark = k !== -1 && SEQUENTIAL.indexOf(color) >= 6;
+        return {
+          name: x.g, value: now.counts[x.i], p: x.p, q: x.q,
+          itemStyle: { color },
+          label: { color: dark ? "#FFFFFF" : TEXT,
+            formatter: embedRtl(`${x.g}\n${x.p.toFixed(0)}%${x.q !== null && Math.abs(x.p - x.q) >= 0.5 ? `  (${pp(x.p - x.q)})` : ""}`) },
+        };
+      }),
+    }],
   } as EChartsOption;
 }

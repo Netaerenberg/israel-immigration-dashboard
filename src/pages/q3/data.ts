@@ -34,6 +34,10 @@ export function buildMonthly(rows: Oleh[], covered: (i: number) => boolean): Mon
 export const seriesOf = (m: Monthly, country: string | null) =>
   country === null ? m.all : m.byCountry.get(country) ?? zeros();
 
+/** סכום הסדרות החודשיות של כמה ארצות (הארצות שנבחרו במפה). */
+export const seriesOfMany = (m: Monthly, countries: string[]) =>
+  countries.reduce((acc, c) => { const a = seriesOf(m, c); return acc.map((v, i) => v + a[i]); }, zeros());
+
 // ---------- השוואה בין התקופות ----------
 
 export interface Change {
@@ -84,17 +88,36 @@ export function buildMap(list: Change[]) {
 
 export const AGE_BANDS = Array.from({ length: 17 }, (_, i) => i * 5); // 0, 5, ..., 80 (80 ומעלה)
 
-/** אחוז העולים בכל קבוצת גיל, לגברים ולנשים, מתוך כלל העולים בתקופה (ובארץ שנבחרה). */
-export function buildAges(rows: Oleh[], period: Range | null, country: string | null) {
+/** אחוז העולים בכל קבוצת גיל, לגברים ולנשים, מתוך כלל העולים בתקופה (ובארצות שנבחרו; null = כל הארצות). */
+export function buildAges(rows: Oleh[], period: Range | null, countries: Set<string> | null) {
   const men = new Array<number>(AGE_BANDS.length).fill(0);
   const women = new Array<number>(AGE_BANDS.length).fill(0);
   let n = 0;
   for (const r of rows) {
-    if (country !== null && r.country !== country) continue;
+    if (countries !== null && !countries.has(r.country)) continue;
     if (!inRange(monthIndex(r.year, r.month), period)) continue;
     n++;
     (r.gender === "זכר" ? men : women)[r.ageBand / 5]++;
   }
   const pct = (a: number[]) => a.map((v) => (n ? (v / n) * 100 : 0));
   return { men: pct(men), women: pct(women), n };
+}
+
+// ---------- מקצוע ----------
+
+export interface Jobs { groups: string[]; counts: number[]; n: number }
+
+/** מספר העולים בכל קבוצת מקצוע, בתקופה ובארצות שנבחרו. jobOf מחזיר את מספר הקבוצה של עולה (או -1). */
+export function buildJobs(rows: Oleh[], period: Range | null, countries: Set<string> | null, groups: string[], jobOf: (r: Oleh) => number): Jobs {
+  const counts = new Array<number>(groups.length).fill(0);
+  let n = 0;
+  for (const r of rows) {
+    if (countries !== null && !countries.has(r.country)) continue;
+    if (!inRange(monthIndex(r.year, r.month), period)) continue;
+    const g = jobOf(r);
+    if (g < 0) continue;
+    counts[g]++;
+    n++;
+  }
+  return { groups, counts, n };
 }
