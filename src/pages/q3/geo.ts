@@ -62,5 +62,38 @@ let mapP: Promise<void> | null = null;
 /** טוען את הגבולות ורושם אותם ב-ECharts פעם אחת. */
 export const loadWorld = () =>
   (mapP ??= Promise.all([fetch(worldUrl).then((r) => r.json()), import("echarts")]).then(
-    ([geo, echarts]) => echarts.registerMap(WORLD_MAP, geo),
+    ([geo, echarts]) => echarts.registerMap(WORLD_MAP, withCenters(geo)),
   ));
+
+type Ring = number[][];
+interface Feature { properties: { name: string; cp?: number[] }; geometry: { type: string; coordinates: Ring[] | Ring[][] } }
+
+/** הזזה קטנה של שם (במעלות) כדי שלא ייחתך בשם של שכנה: בלארוס מעט צפונה, הרחק מאוקראינה. */
+const NUDGE: Record<string, number[]> = { Belarus: [0, 1.5] };
+
+/** מרכז השם של כל מדינה במפה, בקו אורך ורוחב (המקום שבו ECharts מצייר את השם). */
+export const MAP_CENTERS = new Map<string, number[]>();
+
+/** מרכז הכובד של הפוליגון הגדול ביותר בשטח. נשמר כ-cp, כדי שנדע בדיוק איפה כל שם יצויר. */
+function withCenters(geo: { features: Feature[] }) {
+  for (const f of geo.features) {
+    const polys = (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) as Ring[][];
+    let best: number[] | null = null;
+    let bestArea = 0;
+    for (const poly of polys) {
+      const ring = poly[0];
+      let a = 0, cx = 0, cy = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const [x1, y1] = ring[i];
+        const [x2, y2] = ring[(i + 1) % ring.length];
+        const c = x1 * y2 - x2 * y1;
+        a += c; cx += (x1 + x2) * c; cy += (y1 + y2) * c;
+      }
+      if (Math.abs(a) > bestArea) { bestArea = Math.abs(a); best = [cx / (3 * a), cy / (3 * a)]; }
+    }
+    const nudge = NUDGE[f.properties.name];
+    if (best && nudge) best = [best[0] + nudge[0], best[1] + nudge[1]];
+    if (best) { f.properties.cp = best; MAP_CENTERS.set(f.properties.name, best); }
+  }
+  return geo as never;
+}

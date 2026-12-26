@@ -36,7 +36,7 @@ import type { Oleh } from "../lib/types";
 import { MIN_STABLE, buildAgeHist, buildChanges, buildJobCounts, buildJobShares, buildMap, buildMonthly, seriesOfMany, type AgeHist, type AgeWidth, type Change } from "./q3/data";
 import { loadWorld } from "./q3/geo";
 import {
-  EUROPE, MAP_PIECES, NO_OLIM, NOT_A_JOB, NOT_WORKING, JOB_UNKNOWN, jobSharesOption, SEX_COLOR, SEX_NAME, ageHistOption, agePercents, countryFromMap, jobsOption, type JobRow, type SexMode, signedNumber, signedPercent, trendOption, worldOption, type MapView,
+  EUROPE, MAP_PIECES, NO_OLIM, NOT_A_JOB, NOT_WORKING, chooseLabels, type MapChart, JOB_UNKNOWN, jobSharesOption, SEX_COLOR, SEX_NAME, ageHistOption, agePercents, countryFromMap, jobsOption, type JobRow, type SexMode, signedNumber, signedPercent, trendOption, worldOption, type MapView,
 } from "./q3/options";
 import {
   Q3_EVENTS, before, defaultRange, eventRange, eventsIn, monthIndex, monthLabel, rangeAfterChange, rangeLabel, windowOf, type Range,
@@ -287,6 +287,7 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [mapView, setMapView] = useState<MapView | null>(null);
+  const [labeled, setLabeled] = useState<Set<string> | null>(null);
   const viewRef = useRef<MapView | null>(null);
   useEffect(() => { loadWorld().then(() => setReady(true), () => setFailed(true)); }, []);
   // בלי תקופה קודמת: רק מספר העולים בתקופה שנבחרה
@@ -295,14 +296,23 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
     return { name, nNow, nPrev: 0, now: 0, prev: 0 };
   }).filter((c) => c.nNow > 0), [changes, monthly, range]);
   const { values } = useMemo(() => buildMap(list), [list]);
+  // ECharts מפעיל את finished בתוך הציור, לפני שהאירועים מתעדכנים, ולכן הנתונים העדכניים נשמרים ב-ref
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
   // מצב הזום נשמר בין ציורים (בחירת ארץ לא מחזירה את המפה לתצוגה המלאה)
-  const option = useMemo(() => (ready ? worldOption(values, countries, mapView ?? viewRef.current, prev !== null, isPhone) : null), [ready, values, countries, mapView, prev, isPhone]);
+  const option = useMemo(() => (ready ? worldOption(values, countries, mapView ?? viewRef.current, prev !== null, isPhone, labeled) : null), [ready, values, countries, mapView, prev, isPhone, labeled]);
   const setBoth = (v: MapView | null) => { viewRef.current = v; setMapView(v); };
   const events = {
     click: (p: unknown) => onCountry(countryFromMap((p as { name?: string }).name ?? "")),
     georoam: (_: unknown, chart?: { getOption: () => unknown }) => {
       const s = (chart?.getOption() as { series?: { zoom?: number; center?: number[] }[] } | undefined)?.series?.[0];
       if (s?.zoom !== undefined && s.center) viewRef.current = { zoom: s.zoom, center: s.center };
+    },
+    // אחרי כל ציור (זום, הזזה, תקופה אחרת): בוחרים מחדש אילו שמות להציג, ומעדכנים רק אם הבחירה השתנתה
+    finished: (_: unknown, chart?: MapChart) => {
+      if (!chart) return;
+      const next = chooseLabels(valuesRef.current, chart, isPhone);
+      setLabeled((cur) => (cur && cur.size === next.size && [...next].every((c) => cur.has(c)) ? cur : next));
     },
   };
   // הארצות שנבחרו, יחד: סכום העולים לפני ואחרי

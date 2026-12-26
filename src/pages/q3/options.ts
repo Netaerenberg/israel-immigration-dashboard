@@ -4,7 +4,7 @@ import type { EChartsOption } from "echarts";
 import { embedRtl, formatNumber, isolateLtr, rtlTooltip } from "../../lib/format";
 import { AXIS, CATEGORICAL, FONT, GRID, SEQUENTIAL, TEXT, TEXT_MUTED, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
 import { type AgeHist, type AgeWidth, type JobShares, type MapValue } from "./data";
-import { WORLD_MAP, fromMap } from "./geo";
+import { MAP_CENTERS, WORLD_MAP, fromMap } from "./geo";
 import { Q3_EVENTS, monthIndex, monthLabel, type Range } from "./periods";
 
 // ---------- צבעים ----------
@@ -143,8 +143,39 @@ export const EUROPE: MapView = { zoom: 4.2, center: [22, 52] };
 
 /** שמות ארצות מוצגים על המפה רק מ-250 עולים בתקופה (אחרת אלפי שמות קטנים היו מכסים את המפה). */
 export const MAP_LABEL_MIN = 250;
+const labelFont = (isPhone: boolean) => ({ size: isPhone ? 10 : 12, line: isPhone ? 13 : 15 });
 
-export function worldOption(values: MapValue[], selected: string[], view: MapView | null, hasPrev: boolean, isPhone: boolean): EChartsOption {
+/** החלק מהמפה ש-chooseLabels צריך: המרה מקו אורך ורוחב לפיקסלים, וגודל התרשים. */
+export interface MapChart { convertToPixel: (finder: object, value: number[]) => number[] | undefined; getWidth: () => number; getHeight: () => number }
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+/**
+ * אילו שמות להציג: עוברים על הארצות מהכי הרבה עולים להכי מעט, ומציגים שם רק אם אינו נחתך בשם שכבר הוצג.
+ * כך כשיש חפיפה נשאר השם של הארץ עם יותר עולים. מחושב מחדש אחרי כל זום, הזזה או שינוי תקופה.
+ */
+export function chooseLabels(values: MapValue[], chart: MapChart, isPhone: boolean): Set<string> {
+  measureCtx ??= document.createElement("canvas").getContext("2d");
+  const { size, line } = labelFont(isPhone);
+  if (measureCtx) measureCtx.font = `600 ${size}px ${FONT}`;
+  const w = chart.getWidth(), h = chart.getHeight();
+  const placed: number[][] = [];
+  const out = new Set<string>();
+  for (const v of [...values].filter((x) => x.nNow >= MAP_LABEL_MIN).sort((a, b) => b.nNow - a.nNow)) {
+    const c = MAP_CENTERS.get(v.name);
+    const p = c && chart.convertToPixel({ seriesIndex: 0 }, c);
+    if (!p) continue;
+    const tw = (measureCtx ? measureCtx.measureText(v.country).width : v.country.length * size * 0.6) + 5; // + ההילה הלבנה
+    const r = [p[0] - tw / 2, p[1] - line / 2, p[0] + tw / 2, p[1] + line / 2];
+    if (r[0] < 0 || r[2] > w || r[1] < 0 || r[3] > h) continue; // שם שנחתך בקצה המפה
+    if (placed.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+    placed.push(r);
+    out.add(v.country);
+  }
+  return out;
+}
+
+export function worldOption(values: MapValue[], selected: string[], view: MapView | null, hasPrev: boolean, isPhone: boolean, labeled: Set<string> | null): EChartsOption {
+  const { size, line } = labelFont(isPhone);
   return {
     ...baseOption(),
     animation: false,
@@ -163,14 +194,14 @@ export function worldOption(values: MapValue[], selected: string[], view: MapVie
       ...(view ? { zoom: view.zoom, center: view.center } : {}),
       itemStyle: { areaColor: NO_OLIM, borderColor: "#FFFFFF", borderWidth: 0.5 },
       emphasis: { label: { show: false }, itemStyle: { borderColor: TEXT, borderWidth: 1 } },
-      // השם בעברית, בכתב כהה עם הילה לבנה כדי שייקרא גם על הכחול הכהה. שמות שנחתכים זה בזה מוסתרים
-      // (ECharts משאיר את השם של המדינה הגדולה יותר בשטח), וזום מחזיר אותם.
+      // השם בעברית, בכתב כהה עם הילה לבנה כדי שייקרא גם על הכחול הכהה. אילו שמות מוצגים: chooseLabels.
+      // עד שהיא רצה בפעם הראשונה, ECharts מסתיר שמות חופפים בעצמו (hideOverlap).
       label: { show: false, formatter: (p: unknown) => (p as { data?: MapValue }).data?.country ?? "",
-        color: TEXT, fontFamily: FONT, fontSize: isPhone ? 10 : 12, fontWeight: 600, textBorderColor: "#FFFFFF", textBorderWidth: 2.5,
-        lineHeight: isPhone ? 16 : 19 }, // שורה גבוהה מהכתב: רווח בין שמות של שכנות, כי שמות קרובים מדי מוסתרים
-      labelLayout: { hideOverlap: true },
+        color: TEXT, fontFamily: FONT, fontSize: size, fontWeight: 600, textBorderColor: "#FFFFFF", textBorderWidth: 2.5,
+        lineHeight: line },
+      labelLayout: labeled ? {} : { hideOverlap: true },
       data: values.map((v) => ({
-        ...v, value: v.nNow, label: { show: v.nNow >= MAP_LABEL_MIN },
+        ...v, value: v.nNow, label: { show: labeled ? labeled.has(v.country) : v.nNow >= MAP_LABEL_MIN },
         itemStyle: { areaColor: pieceOf(v.nNow)?.color ?? NO_OLIM,
           ...(selected.includes(v.country) ? { borderColor: "#000000", borderWidth: 2 } : {}) },
       })),
