@@ -22,6 +22,7 @@ export interface Country {
 /** public/data/olim.json: טבלת העובדות בפורמט עמודות. אינדקס i בכל מערך = העולה ה-i. */
 export interface OlimFile {
   genders: string[];
+  jobs: string[]; // שמות המקצועות (העמודה mikzoa), מהשכיח לנדיר
   columns: {
     town: number[]; // אינדקס ב-towns.json
     country: number[]; // אינדקס ב-countries.json
@@ -31,6 +32,7 @@ export interface OlimFile {
     age: number[];
     periYear: number[]; // שנת מדד הפריפריאליות שחוברה לעולה
     socioYear: number[]; // שנת המדד החברתי-כלכלי שחוברה לעולה
+    job: number[]; // אינדקס במערך jobs
   };
 }
 
@@ -53,6 +55,7 @@ export interface Oleh {
   lat: number | null; // מיקום יישוב הקליטה (למפה של שאלה 2)
   lon: number | null;
   socioIndex: number; // שנת המדד החברתי-כלכלי שלפיה נקבע האשכול
+  job: string; // המקצוע בעת העלייה, כמו בקובץ ("לא צויין" כשחסר). משמש את שאלה 3
 }
 
 /** public/data/meta.json */

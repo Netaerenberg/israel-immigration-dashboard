@@ -56,6 +56,9 @@ def main() -> None:
     towns = df["yeshuv_klita"].value_counts().index.tolist()
     countries = df["erez_moza"].value_counts().index.tolist()
     genders = sorted(df["gender"].dropna().unique().tolist())
+    # המקצוע בעת העלייה (שאלה 3), כמו שהוא בקובץ. מהשכיח לנדיר; ריק = "לא צויין"
+    df["mikzoa"] = df["mikzoa"].fillna("לא צויין").astype(str).str.strip()
+    jobs = df["mikzoa"].value_counts().index.tolist()
 
     machoz = df.groupby("yeshuv_klita")["machoz"].first()
     # קואורדינטות למפה (scripts/data_prep/town_coords.py). יישוב שלא הותאם מקבל null
@@ -77,6 +80,7 @@ def main() -> None:
 
     olim = {
         "genders": genders,
+        "jobs": jobs,
         "columns": {
             "town": df["yeshuv_klita"].map({t: i for i, t in enumerate(towns)}).astype(int).tolist(),
             "country": df["erez_moza"].map({c: i for i, c in enumerate(countries)}).astype(int).tolist(),
@@ -86,6 +90,7 @@ def main() -> None:
             "age": df["age"].astype(int).tolist(),
             "periYear": df["peri_index_year"].astype(int).tolist(),
             "socioYear": df["socio_index_year"].astype(int).tolist(),
+            "job": df["mikzoa"].map({j: i for i, j in enumerate(jobs)}).astype(int).tolist(),  # אינדקס במערך jobs
         },
     }
     n = len(df)
