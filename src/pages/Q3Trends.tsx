@@ -297,7 +297,7 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
   }).filter((c) => c.nNow > 0), [changes, monthly, range]);
   const { values, missing } = useMemo(() => buildMap(list), [list]);
   // מצב הזום נשמר בין ציורים (בחירת ארץ לא מחזירה את המפה לתצוגה המלאה)
-  const option = useMemo(() => (ready ? worldOption(values, countries, mapView ?? viewRef.current, prev !== null) : null), [ready, values, countries, mapView, prev]);
+  const option = useMemo(() => (ready ? worldOption(values, countries, mapView ?? viewRef.current, prev !== null, isPhone) : null), [ready, values, countries, mapView, prev, isPhone]);
   const setBoth = (v: MapView | null) => { viewRef.current = v; setMapView(v); };
   const events = {
     click: (p: unknown) => onCountry(countryFromMap((p as { name?: string }).name ?? "")),
@@ -330,7 +330,7 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
         {option && (
           <Chart
             title="מספר העולים מכל ארץ בתקופה שנבחרה" option={option} height={isPhone ? 230 : 420} onEvents={events}
-            caption="ככל שהכחול כהה יותר, הגיעו יותר עולים. לחצו על ארץ אחת או יותר כדי לראות את הפרטים מתחת למפה."
+            caption="ככל שהכחול כהה יותר, הגיעו יותר עולים. שמות מוצגים לארצות עם 1,000 עולים ומעלה. לחצו על ארץ אחת או יותר כדי לראות את הפרטים מתחת למפה."
           />
         )}
         <Box role="list" aria-label="מקרא המפה: מספר עולים" sx={{ display: "flex", flexWrap: "wrap", columnGap: 2.5, rowGap: 0.75 }}>
