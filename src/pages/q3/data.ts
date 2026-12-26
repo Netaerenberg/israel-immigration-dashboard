@@ -84,40 +84,47 @@ export function buildMap(list: Change[]) {
   return { values: [...values.values()], missing };
 }
 
-// ---------- גיל ומין ----------
-
-export const AGE_BANDS = Array.from({ length: 17 }, (_, i) => i * 5); // 0, 5, ..., 80 (80 ומעלה)
-
-/** אחוז העולים בכל קבוצת גיל, לגברים ולנשים, מתוך כלל העולים בתקופה (ובארצות שנבחרו; null = כל הארצות). */
-export function buildAges(rows: Oleh[], period: Range | null, countries: Set<string> | null) {
-  const men = new Array<number>(AGE_BANDS.length).fill(0);
-  const women = new Array<number>(AGE_BANDS.length).fill(0);
-  let n = 0;
-  for (const r of rows) {
-    if (countries !== null && !countries.has(r.country)) continue;
-    if (!inRange(monthIndex(r.year, r.month), period)) continue;
-    n++;
-    (r.gender === "זכר" ? men : women)[r.ageBand / 5]++;
-  }
-  const pct = (a: number[]) => a.map((v) => (n ? (v / n) * 100 : 0));
-  return { men: pct(men), women: pct(women), n };
-}
-
 // ---------- מקצוע ----------
 
-export interface Jobs { groups: string[]; counts: number[]; n: number }
+export interface JobCounts { counts: Map<string, number>; withJob: number; excluded: number }
 
-/** מספר העולים בכל קבוצת מקצוע, בתקופה ובארצות שנבחרו. jobOf מחזיר את מספר הקבוצה של עולה (או -1). */
-export function buildJobs(rows: Oleh[], period: Range | null, countries: Set<string> | null, groups: string[], jobOf: (r: Oleh) => number): Jobs {
-  const counts = new Array<number>(groups.length).fill(0);
-  let n = 0;
+/** מספר העולים בכל מקצוע (Oleh.job) בתקופה ובארצות שנבחרו. skip = מה שלא נחשב מקצוע (לא נכנס לדירוג). */
+export function buildJobCounts(rows: Oleh[], period: Range | null, countries: Set<string> | null, skip: Set<string>): JobCounts {
+  const counts = new Map<string, number>();
+  let withJob = 0;
+  let excluded = 0;
   for (const r of rows) {
     if (countries !== null && !countries.has(r.country)) continue;
     if (!inRange(monthIndex(r.year, r.month), period)) continue;
-    const g = jobOf(r);
-    if (g < 0) continue;
-    counts[g]++;
-    n++;
+    if (skip.has(r.job)) { excluded++; continue; }
+    counts.set(r.job, (counts.get(r.job) ?? 0) + 1);
+    withJob++;
   }
-  return { groups, counts, n };
+  return { counts, withJob, excluded };
+}
+
+// ---------- היסטוגרמת גיל ----------
+
+export type AgeWidth = 1 | 5 | 10;
+export const AGE_TOP = 80; // כל הגילים מ-80 ומעלה בקבוצה אחת
+
+export interface AgeHist { labels: string[]; words: string[]; women: number[]; men: number[]; nW: number; nM: number }
+
+/** מספר העולים בכל קבוצת גיל ברוחב width, לנשים ולגברים, בתקופה ובארצות שנבחרו (null = כל הארצות). */
+export function buildAgeHist(rows: Oleh[], period: Range | null, countries: Set<string> | null, width: AgeWidth): AgeHist {
+  const bins = AGE_TOP / width + 1;
+  const women = new Array<number>(bins).fill(0);
+  const men = new Array<number>(bins).fill(0);
+  let nW = 0;
+  let nM = 0;
+  for (const r of rows) {
+    if (countries !== null && !countries.has(r.country)) continue;
+    if (!inRange(monthIndex(r.year, r.month), period)) continue;
+    const b = Math.min(Math.floor(r.age / width), bins - 1);
+    if (r.gender === "זכר") { men[b]++; nM++; } else { women[b]++; nW++; }
+  }
+  const from = (i: number) => i * width;
+  const labels = Array.from({ length: bins }, (_, i) => (i === bins - 1 ? "80+" : width === 1 ? `${from(i)}` : `${from(i)}-${from(i) + width - 1}`));
+  const words = labels.map((l, i) => (i === bins - 1 ? "גיל 80 ומעלה" : width === 1 ? `גיל ${l}` : `גילים ${l}`));
+  return { labels, words, women, men, nW, nM };
 }

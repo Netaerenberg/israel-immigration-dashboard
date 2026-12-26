@@ -1,4 +1,4 @@
-// שאלת משנה 3: היקף העלייה מכל ארץ והרכב הגיל והמין של העולים לאורך זמן, סביב אירועים עולמיים.
+// שאלת משנה 3: היקף העלייה מכל ארץ והרכב הגיל, המין והמקצועות של העולים לאורך זמן, סביב אירועים עולמיים.
 // אחראית: נטע. הממשק בקובץ הזה, הנתונים והתרשימים ב-src/pages/q3/.
 //
 // מבנה העמוד (פירוט ונימוקים בדו"ח, פרק 3), לפי "סקירה קודם, אחר כך סינון ופרטים לפי דרישה":
@@ -6,14 +6,15 @@
 // 1. מתי?  מספר העולים בכל חודש, ועליו הממוצע החודשי בתקופה שנבחרה ובתקופה שלפני, עם השינוי באחוזים.
 // 2. מאיפה? מפת עולם: מספר העולים מכל ארץ בתקופה שנבחרה. לחיצה על ארץ (אפשר כמה) פותחת מתחת למפה את הפרטים
 //           (לפני ואחרי, חלק מכלל העולים, וגרף לאורך זמן). ריחוף מראה את השינוי.
-// 3. מי?   מאזן נשים וגברים בכל גיל: מקל מקו האמצע, למעלה (כתום) כשיש יותר נשים ולמטה (כחול) כשיש יותר גברים.
-// 4. מה?   מקצוע: מפת ריבועים, שטח = אחוז העולים בכל קבוצת מקצוע.
+// 3. גיל:  היסטוגרמה של הגיל בעת העלייה. נשים מול גברים (זו לצד זו) או קבוצה אחת, ברוחב שנה, 5 או 10 שנים.
+//           תיבה קבועה מעל התרשים מציגה את קבוצת הגיל שבריחוף או שננעלה בלחיצה; קו אפור = התקופה הקודמת.
+// 4. מקצוע: עשרת המקצועות הנפוצים (lollipop), בלי תלמידים, סטודנטים, פנסיונרים, עקרות בית ומקצוע חסר.
 // הארצות שנבחרו במפה מסננות את תרשימים 3 ו-4; בלי בחירה הם מראים את כל העולים.
 // אפשר גם לבחור "כל השנים, בלי אירוע": אז אין השוואה, והעמוד מתאר את כל העולים בשנים שבסינון.
 // העמוד הקודם (עמודות חודשיות, משקולות ופירמידה) הוא חלופה ב' בדו"ח.
 //
 // צבע: כחול = התקופה שנבחרה, אפור = התקופה שלפני וכל ההקשר. במפה: גוונים של אותו כחול לפי מספר העולים.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Alert, Box, Button, Chip, IconButton, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
@@ -29,22 +30,20 @@ import StatCard from "../components/StatCard";
 import StatusMessage from "../components/StatusMessage";
 import { useYears } from "../hooks/useFilters";
 import { useIsPhone } from "../hooks/useIsPhone";
-import { useOlim } from "../lib/data";
 import { formatNumber, formatYears, isolateLtr } from "../lib/format";
 import { OTHER_LABEL } from "../lib/theme";
 import type { Oleh } from "../lib/types";
-import { MIN_STABLE, buildAges, buildChanges, buildJobs, buildMap, buildMonthly, seriesOfMany, type Change } from "./q3/data";
-import { jobIndex, loadJobs, type JobsFile } from "./q3/jobs";
+import { MIN_STABLE, buildAgeHist, buildChanges, buildJobCounts, buildMap, buildMonthly, seriesOfMany, type AgeHist, type AgeWidth, type Change } from "./q3/data";
 import { loadWorld } from "./q3/geo";
 import {
-  EUROPE, MAP_PIECES, NO_OLIM, ageLabel, balanceOption, countryFromMap, jobsOption, womenShare, signedNumber, signedPercent, trendOption, worldOption, type MapView,
+  EUROPE, MAP_PIECES, NO_OLIM, NOT_A_JOB, SEX_COLOR, SEX_NAME, ageHistOption, agePercents, countryFromMap, jobsOption, type JobRow, type SexMode, signedNumber, signedPercent, trendOption, worldOption, type MapView,
 } from "./q3/options";
 import {
   Q3_EVENTS, before, defaultRange, eventRange, eventsIn, monthIndex, monthLabel, rangeAfterChange, rangeLabel, windowOf, type Range,
 } from "./q3/periods";
 
 const QUESTION =
-  "כיצד השתנו היקף העלייה מכל ארץ מוצא והרכב הגיל והמין של העולים בשנים 2015-2025, סביב אירועים עולמיים מרכזיים?";
+  "כיצד השתנו היקף העלייה מכל ארץ מוצא והרכב הגיל, המין והמקצועות של העולים בשנים 2015-2025, סביב אירועים עולמיים מרכזיים?";
 
 const inR = (i: number, r: Range | null) => r !== null && i >= r[0] && i <= r[1];
 
@@ -77,7 +76,7 @@ export default function Q3Trends() {
       ]}
       notes={[
         { title: "תקופות", text: "תקופת אירוע היא 12 חודשים מחודש האירוע. היא מושווית תמיד לתקופה באותו אורך שלפניה, גם אם זו מתחילה לפני השנים שבסינון." },
-        { title: "צבעים", text: "כחול הוא התקופה שנבחרה, ואפור הוא התקופה שלפני וכל השאר. במפה: כחול כהה יותר = יותר עולים." },
+        { title: "צבעים", text: "בתרשים 1 כחול הוא התקופה שנבחרה ואפור התקופה שלפני. במפה: כחול כהה יותר = יותר עולים. בתרשים הגיל: ורוד-אדום = נשים, כחול = גברים, אפור = כולם." },
         { title: "סביב, לא בגלל", text: "התרשימים מראים מה קרה סביב כל אירוע. הם לא מוכיחים שהאירוע גרם לשינוי." },
       ]}
     />
@@ -414,72 +413,164 @@ function SmallWarning({ now, prev }: { now: number; prev: number | null }) {
   );
 }
 
+const MODES: { id: SexMode; label: string }[] = [
+  { id: "both", label: "נשים מול גברים" }, { id: "women", label: "נשים" }, { id: "men", label: "גברים" }, { id: "all", label: "כולם" },
+];
+const WIDTHS: { id: AgeWidth; label: string }[] = [{ id: 1, label: "שנה" }, { id: 5, label: "5 שנים" }, { id: 10, label: "10 שנים" }];
+
 function AgeSection({ rows, range, prev, countries, who, isPhone, onClear }: SliceProps) {
-  const now = useMemo(() => buildAges(rows, range, countries), [rows, range, countries]);
-  const prevAges = useMemo(() => (prev ? buildAges(rows, prev, countries) : null), [rows, prev, countries]);
-  const height = isPhone ? 640 : 420;
-  const option = useMemo(() => balanceOption(now, prevAges, isPhone, height, MIN_STABLE), [now, prevAges, isPhone, height]);
-  // משפט אחד שמסכם את מה שרואים: אחוז הנשים, הגיל עם הפער הגדול ביותר, וקבוצת הגיל הגדולה ביותר
-  const women = now.women.reduce((t, v) => t + v, 0);
-  const stable = now.men.map((m, i) => ({ i, w: womenShare(now, i) ?? 50, n: ((m + now.women[i]) / 100) * now.n })).filter((x) => x.n >= MIN_STABLE);
-  const gap = stable.reduce<(typeof stable)[number] | null>((m, x) => (m === null || Math.abs(x.w - 50) > Math.abs(m.w - 50) ? x : m), null);
-  const biggest = stable.reduce<(typeof stable)[number] | null>((m, x) => (m === null || x.n > m.n ? x : m), null);
-  const ageWords = (i: number) => (ageLabel(i) === "80+" ? "80 ומעלה" : ageLabel(i));
-  const pctTxt = (v: number) => <Ltr>{`${v.toFixed(0)}%`}</Ltr>;
+  const [mode, setMode] = useState<SexMode>("both");
+  const [width, setWidth] = useState<AgeWidth>(10);
+  const [note, setNote] = useState<string | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const [locked, setLocked] = useState<number | null>(null);
+  const h = useMemo(() => buildAgeHist(rows, range, countries, width), [rows, range, countries, width]);
+  const hp = useMemo(() => (prev ? buildAgeHist(rows, prev, countries, width) : null), [rows, prev, countries, width]);
+  const active = locked ?? hover;
+  const option = useMemo(() => ageHistOption(h, hp, mode, width, active, isPhone), [h, hp, mode, width, active, isPhone]);
+  const bins = h.labels.length;
+  // רוחב של שנה לא זמין בנשים מול גברים (יותר מדי עמודות צמודות)
+  const chooseMode = (m: SexMode) => {
+    setMode(m);
+    if (m === "both" && width === 1) { setWidth(5); setNote("בנשים מול גברים אין רוחב של שנה (שתי עמודות לכל גיל צפופות מדי), ולכן עברנו ל-5 שנים."); }
+    else setNote(null);
+    setLocked(null);
+  };
+  const chooseWidth = (w: AgeWidth) => {
+    setWidth(w);
+    if (w === 1 && mode === "both") { setMode("all"); setNote("רוחב של שנה זמין רק לקבוצה אחת, ולכן עברנו ל\"כולם\". בנשים מול גברים שתי עמודות לכל גיל צפופות מדי."); }
+    else setNote(null);
+    setLocked(null); setHover(null);
+  };
+  const events = {
+    updateAxisPointer: (p: unknown) => {
+      const v = (p as { axesInfo?: { axisDim: string; value: number }[] }).axesInfo?.find((x) => x.axisDim === "x")?.value;
+      setHover(typeof v === "number" ? v : null);
+    },
+    globalout: () => setHover(null),
+    click: (p: unknown) => {
+      const i = (p as { dataIndex?: number }).dataIndex;
+      if (typeof i === "number") setLocked((l) => (l === i ? null : i));
+    },
+  };
+  // מקלדת: חצים מזיזים, Enter/רווח נועלים, Escape משחרר. ציר הגיל משמאל לימין, כמו בתרשים
+  const onKey = (e: KeyboardEvent) => {
+    const cur = active ?? -1;
+    if (e.key === "ArrowRight") { e.preventDefault(); setLocked(Math.min(bins - 1, cur + 1)); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); setLocked(Math.max(0, cur < 0 ? 0 : cur - 1)); }
+    else if (e.key === "Escape") setLocked(null);
+    else if ((e.key === "Enter" || e.key === " ") && hover !== null) { e.preventDefault(); setLocked((l) => (l === hover ? null : hover)); }
+  };
+  const series = agePercents(h, mode);
+  const before = hp ? agePercents(hp, mode) : null;
+  const total = h.nW + h.nM;
   return (
-    <Section title="3. מי? גיל ומין" action={<WhoChip countries={countries} onClear={onClear} />}>
+    <Section title="3. גיל העולים בעת העלייה" action={<WhoChip countries={countries} onClear={onClear} />}>
       <Stack spacing={1.5}>
-        <SmallWarning now={now.n} prev={prevAges?.n ?? null} />
-        {now.n > 0 && (
-          <Typography variant="body1">
-            {pctTxt(women)} מהעולים הן נשים.
-            {gap && <> הפער הגדול ביותר בגיל {ageWords(gap.i)}: {pctTxt(gap.w)} נשים ו-{pctTxt(100 - gap.w)} גברים.</>}
-            {biggest && <> הכי הרבה עולים בגיל {ageWords(biggest.i)}.</>}
-          </Typography>
-        )}
-        <Typography variant="body2" color="textSecondary">
-          כל עיגול הוא קבוצת גיל. <strong>מעל הקו האמצעי (כתום)</strong> יש בה יותר נשים, <strong>מתחתיו (כחול)</strong> יותר גברים, וככל שהמקל ארוך יותר הפער גדול יותר. <strong>גודל העיגול</strong> = כמה עולים בגיל הזה.
-        </Typography>
-        <Chart
-          title={`מאזן נשים וגברים בכל גיל: ${who}`} option={option} height={height}
-          caption={prevAges ? "טבעת אפורה מקווקוות: אותה קבוצת גיל בתקופה שלפני. עיגול חיוור: פחות מ-100 עולים בגיל הזה." : "עיגול חיוור: פחות מ-100 עולים בגיל הזה."}
-        />
+        <SmallWarning now={total} prev={hp ? hp.nW + hp.nM : null} />
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700, minWidth: 64 }}>מציגים:</Typography>
+          {MODES.map((m) => (
+            <Chip key={m.id} label={m.label} clickable onClick={() => chooseMode(m.id)} aria-pressed={mode === m.id}
+              color={mode === m.id ? "primary" : "default"} variant={mode === m.id ? "filled" : "outlined"} />
+          ))}
+        </Box>
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700, minWidth: 64 }}>רוחב קבוצה:</Typography>
+          {WIDTHS.map((w) => (
+            <Chip key={w.id} label={w.label} clickable onClick={() => chooseWidth(w.id)} aria-pressed={width === w.id}
+              color={width === w.id ? "primary" : "default"} variant={width === w.id ? "filled" : "outlined"} />
+          ))}
+        </Box>
+        {note && <Alert severity="info" onClose={() => setNote(null)}>{note}</Alert>}
+        <AgeDetail h={h} series={series} before={before} active={active} locked={locked !== null} />
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 2.5, rowGap: 0.5 }}>
+          {series.map((s) => <LegendSwatch key={s.key} colors={[SEX_COLOR[s.key]]} width={16}>{SEX_NAME[s.key]}</LegendSwatch>)}
+          {before && (
+            <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: "0.9rem" }}>
+              <svg width="18" height="10" aria-hidden><line x1="0" y1="5" x2="18" y2="5" stroke="#2B3440" strokeWidth="2" /></svg>
+              קו כהה דק על עמודה: הערך בתקופה הקודמת ({rangeLabel(prev as Range)})
+            </Box>
+          )}
+        </Box>
+        <Box tabIndex={0} onKeyDown={onKey} role="group"
+          aria-label="היסטוגרמת גיל. חצים ימינה ושמאלה בוחרים קבוצת גיל, Escape מבטל."
+          sx={{ borderRadius: 1, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 } }}>
+          <Chart
+            title={`גיל העולים בעת העלייה: ${who}`} option={option} height={isPhone ? 320 : 380} onEvents={events}
+            caption={`${mode === "both" ? "אחוז מכל מין בנפרד: כך משווים את התפלגות הגיל של נשים ושל גברים גם כשמספרם שונה." : "אחוז מכלל העולים בקבוצה."} ריחוף או נגיעה מציגים פרטים, לחיצה נועלת.`}
+          />
+        </Box>
       </Stack>
     </Section>
   );
 }
 
-// ---------- 4. מה? ----------
+interface AgeDetailProps {
+  h: AgeHist; series: ReturnType<typeof agePercents>; before: ReturnType<typeof agePercents> | null; active: number | null; locked: boolean;
+}
+
+/** התיבה הגדולה מעל התרשים: גובה קבוע, כדי שהתרשים לא יקפוץ כשהיא מתמלאת. */
+function AgeDetail({ h, series, before, active, locked }: AgeDetailProps) {
+  return (
+    <Box aria-live="polite" sx={{ minHeight: { xs: 150, md: 120 }, border: 1, borderColor: "divider", borderRadius: 2, px: 2, py: 1.25, bgcolor: "#FAFBFC" }}>
+      {active === null ? (
+        <Typography variant="body1" color="textSecondary" sx={{ pt: 1 }}>רחפו, געו או לחצו על קבוצת גיל כדי לראות כאן את הפרטים שלה.</Typography>
+      ) : (
+        <>
+          <Typography variant="body1" sx={{ fontWeight: 800 }}>
+            {h.words[active]}{locked ? " (נעול: לחצו שוב כדי לשחרר)" : ""}
+          </Typography>
+          <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: { xs: 3, md: 6 }, rowGap: 1, mt: 0.5 }}>
+            {series.map((s, j) => {
+              const b = before ? before[j] : null;
+              const d = b ? s.values[active] - b.values[active] : null;
+              return (
+                <Box key={s.key}>
+                  <Typography component="div" sx={{ color: SEX_COLOR[s.key], fontWeight: 800, fontSize: { xs: 28, md: 34 }, lineHeight: 1.15 }}>
+                    <Ltr>{`${s.values[active].toFixed(1)}%`}</Ltr>
+                  </Typography>
+                  <Typography variant="body2">
+                    {SEX_NAME[s.key]}: {formatNumber(s.counts[active])} עולים
+                    {b && d !== null && <> · לפני: <Ltr>{`${b.values[active].toFixed(1)}%`}</Ltr> (<Ltr>{`${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}`}</Ltr> נק׳)</>}
+                  </Typography>
+                </Box>
+              );
+            })}
+          </Box>
+        </>
+      )}
+    </Box>
+  );
+}
+
+// ---------- 4. מקצוע ----------
 
 function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: SliceProps) {
-  const olim = useOlim();
-  const [file, setFile] = useState<JobsFile | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { loadJobs().then(setFile, () => setFailed(true)); }, []);
-  const index = useMemo(() => (olim.data && file ? jobIndex(olim.data, file) : null), [olim.data, file]);
-  const jobOf = useCallback((r: Oleh) => index?.get(r) ?? -1, [index]);
-  const groups = file?.groups ?? [];
-  const now = useMemo(() => buildJobs(rows, range, countries, groups, jobOf), [rows, range, countries, groups, jobOf]);
-  const before = useMemo(() => (prev ? buildJobs(rows, prev, countries, groups, jobOf) : null), [rows, prev, countries, groups, jobOf]);
-  const option = useMemo(() => (now.n ? jobsOption(now, before, isPhone) : null), [now, before, isPhone]);
-  const missing = groups.indexOf("לא צוין");
-  const missingPct = missing >= 0 && now.n ? (now.counts[missing] / now.n) * 100 : 0;
+  const now = useMemo(() => buildJobCounts(rows, range, countries, NOT_A_JOB), [rows, range, countries]);
+  const before = useMemo(() => (prev ? buildJobCounts(rows, prev, countries, NOT_A_JOB) : null), [rows, prev, countries]);
+  const top = useMemo<JobRow[]>(() => [...now.counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, n]) => {
+    const prevN = before ? before.counts.get(name) ?? 0 : null;
+    return { name, n, pct: now.withJob ? (n / now.withJob) * 100 : 0, prevN, prevPct: before && prevN !== null && before.withJob ? (prevN / before.withJob) * 100 : null };
+  }), [now, before]);
+  const option = useMemo(() => (top.length ? jobsOption(top, isPhone) : null), [top, isPhone]);
+  const inTop = top.reduce((t, r) => t + r.n, 0);
   return (
-    <Section title="4. מה? מקצוע" action={<WhoChip countries={countries} onClear={onClear} />}>
+    <Section title="4. עשרת המקצועות הנפוצים" action={<WhoChip countries={countries} onClear={onClear} />}>
       <Stack spacing={1.5}>
-        {failed && <StatusMessage severity="error">לא הצלחנו לטעון את נתוני המקצוע.</StatusMessage>}
-        <SmallWarning now={now.n} prev={before?.n ?? null} />
+        {now.withJob < MIN_STABLE && (
+          <Alert severity="warning">יש רק {formatNumber(now.withJob)} עולים עם מקצוע רשום. עם פחות מ-{MIN_STABLE} עולים הדירוג לא יציב.</Alert>
+        )}
         {option && (
           <Chart
-            title={`המקצוע של העולים: ${who}`} option={option} height={isPhone ? 420 : 400}
-            caption={`גודל הריבוע = אחוז העולים בקבוצה${before ? "; בסוגריים: השינוי בנקודות אחוז מהתקופה שלפני" : ""}. ילדים ובני נוער רשומים כתלמידים.`}
+            title={`עשרת המקצועות הנפוצים בעת העלייה: ${who}`} option={option} height={isPhone ? 470 : 440}
+            caption="מספר העולים בכל מקצוע, מהגדול לקטן. בריחוף: האחוז מבעלי מקצוע והשינוי מהתקופה הקודמת."
           />
         )}
-        {option && (
-          <Typography variant="body2" color="textSecondary">
-            502 המקצועות שבנתונים קובצו ל-11 קבוצות. האחוזים הם מתוך העולים שהמקצוע שלהם ידוע. אצל <Ltr>{`${missingPct.toFixed(0)}%`}</Ltr> מהעולים כאן המקצוע לא צוין, והם לא בתרשים.
-          </Typography>
-        )}
+        <Typography variant="body2" color="textSecondary">
+          {formatNumber(now.withJob)} עולים עם מקצוע רשום: {formatNumber(inTop)} בעשרת המקצועות שבתרשים, ו-{formatNumber(now.withJob - inTop)} בשאר המקצועות.
+          הוצאו מהדירוג {formatNumber(now.excluded)} עולים: מקצוע לא צוין או לא מוגדר, תלמידים, תלמידי ישיבה, סטודנטים, פנסיונרים ועקרות בית.
+        </Typography>
       </Stack>
     </Section>
   );

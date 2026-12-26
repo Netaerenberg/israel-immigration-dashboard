@@ -2,8 +2,8 @@
 // במפה: גוונים של אותו כחול לפי מספר העולים בתקופה שנבחרה (כהה = יותר עולים).
 import type { EChartsOption } from "echarts";
 import { embedRtl, formatNumber, isolateLtr, rtlTooltip } from "../../lib/format";
-import { AXIS, CATEGORICAL, GRID, SEQUENTIAL, TEXT, TEXT_MUTED, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import { AGE_BANDS, type MapValue } from "./data";
+import { AXIS, CATEGORICAL, FONT, GRID, SEQUENTIAL, TEXT, TEXT_MUTED, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
+import { type AgeHist, type AgeWidth, type MapValue } from "./data";
 import { WORLD_MAP, fromMap } from "./geo";
 import { Q3_EVENTS, monthIndex, monthLabel, type Range } from "./periods";
 
@@ -173,144 +173,133 @@ export const countryFromMap = (name: string) => fromMap(name);
 
 // ---------- 3. מי? ----------
 
-export interface Ages { men: number[]; women: number[]; n: number }
+// ---------- 3. גיל ----------
 
-const WOMEN = CATEGORICAL[1]; // כתום Okabe-Ito: יותר נשים
-const MEN = CATEGORICAL[0]; // כחול Okabe-Ito: יותר גברים
+export const WOMEN = "#D6336C"; // ורוד-אדום: נשים (בכל מקום בעמוד שבו מוצג מין)
+export const MEN = "#0072B2"; // כחול: גברים
+export const EVERYONE = "#6B7785"; // אפור: כולם
+export type SexMode = "both" | "women" | "men" | "all";
 
-export const womenShare = (g: Ages, i: number) => (g.men[i] + g.women[i] > 0 ? (g.women[i] / (g.men[i] + g.women[i])) * 100 : null);
-export const ageLabel = (i: number) => (AGE_BANDS[i] === 80 ? "80+" : `${AGE_BANDS[i]}-${AGE_BANDS[i] + 4}`);
+/** האחוזים שהתרשים מציג. נשים מול גברים: מתוך אותו מין. קבוצה אחת: מתוך הקבוצה. */
+export function agePercents(h: AgeHist, mode: SexMode): { key: "women" | "men" | "all"; values: number[]; counts: number[]; n: number }[] {
+  const pct = (a: number[], n: number) => a.map((v) => (n ? (v / n) * 100 : 0));
+  const women = { key: "women" as const, values: pct(h.women, h.nW), counts: h.women, n: h.nW };
+  const men = { key: "men" as const, values: pct(h.men, h.nM), counts: h.men, n: h.nM };
+  const allC = h.women.map((v, i) => v + h.men[i]);
+  if (mode === "both") return [women, men];
+  if (mode === "women") return [women];
+  if (mode === "men") return [men];
+  return [{ key: "all", values: pct(allC, h.nW + h.nM), counts: allC, n: h.nW + h.nM }];
+}
+
+export const SEX_COLOR = { women: WOMEN, men: MEN, all: EVERYONE } as const;
+export const SEX_NAME = { women: "נשים", men: "גברים", all: "כולם" } as const;
+
+const CAT_GAP = 0.25; // barCategoryGap
+const BAR_GAP = 0.1; // barGap, כחלק מרוחב עמודה
 
 /**
- * 3. מי? "מאזן" נשים וגברים בכל גיל. לכל קבוצת גיל יש מקל שיוצא מקו האמצע (חצי נשים, חצי גברים):
- * למעלה בכתום כשיש בה יותר נשים, ולמטה בכחול כשיש יותר גברים. אורך המקל = גודל הפער, וגודל העיגול בקצה =
- * כמה עולים בגיל הזה מתוך כלל העולים. כך תרשים אחד מראה גם את ההבדל בין המינים בכל גיל וגם אילו גילים גדולים.
- * הציר קבוע (30%-70%) כדי לא להגדיל פערים קטנים. טבעת אפורה = התקופה שלפני. בטלפון התרשים עומד.
+ * 3. גיל העולים בעת העלייה: היסטוגרמה. בנשים מול גברים העמודות זו לצד זו. על כל עמודה קו אפור דק בגובה הערך של
+ * התקופה הקודמת. קבוצת הגיל הפעילה (ריחוף, לחיצה או מקלדת) מודגשת והשאר מעומעמות.
  */
-export function balanceOption(now: Ages, prev: Ages | null, isPhone: boolean, height: number, minCount: number): EChartsOption {
-  const ages = AGE_BANDS.map((_, i) => ageLabel(i));
-  const share = (g: Ages, i: number) => g.men[i] + g.women[i];
-  const max = Math.max(0.1, ...ages.map((_, i) => share(now, i)), ...(prev ? ages.map((_, i) => share(prev, i)) : []));
-  const maxD = isPhone ? Math.min(28, (height - 120) / ages.length) : 44;
-  const size = (v: number) => Math.max(6, Math.sqrt(v / max) * maxD);
-  const clamp = (v: number) => Math.min(69, Math.max(31, v));
-  const pt = (i: number, w: number) => (isPhone ? [clamp(w), i] : [i, clamp(w)]);
-  const count = (g: Ages, i: number) => Math.round((share(g, i) / 100) * g.n);
-  const w = ages.map((_, i) => womenShare(now, i));
-  const colorOf = (v: number | null) => (v === null ? TEXT_MUTED : v >= 50 ? WOMEN : MEN);
-  const faded = (g: Ages, i: number) => count(g, i) < minCount;
-  // המקלות: עמודה דקה מוערמת, בסיס שקוף מ-30% עד הקצה הקרוב לאמצע, ומעליו הפער מהאמצע
-  const stem = (base: boolean) => ({
-    type: "bar" as const, stack: "stem", barWidth: isPhone ? 3 : 4, silent: true, z: 2, tooltip: { show: false },
-    data: w.map((v, i) => {
-      const c = v === null ? 50 : clamp(v);
-      return base ? Math.min(c, 50) - 30 : { value: Math.abs(c - 50), itemStyle: { color: colorOf(v), opacity: faded(now, i) ? 0.35 : 0.9 } };
-    }),
-    itemStyle: base ? { color: "transparent" } : undefined,
-  });
-  const points = (g: Ages, isNow: boolean) => ages.flatMap((_, i) => {
-    const v = womenShare(g, i);
-    if (v === null) return [];
-    return [{
-      value: [...pt(i, v), v, share(g, i), count(g, i)], symbolSize: size(share(g, i)),
-      itemStyle: isNow ? { color: colorOf(v), opacity: faded(g, i) ? 0.35 : 1 } : undefined,
-      label: isNow ? { position: (isPhone ? (v >= 50 ? "right" : "left") : (v >= 50 ? "top" : "bottom")) as "top" } : undefined,
-    }];
-  });
-  const tip = (period: string) => (p: unknown) => {
-    const v = (p as { value: number[] }).value;
-    const i = isPhone ? v[1] : v[0];
-    return rtlTooltip(`<b>גיל ${embedRtl(ages[i])}, ${period}</b><br/>נשים: ${isolateLtr(`${v[2].toFixed(0)}%`)}, גברים: ${isolateLtr(`${(100 - v[2]).toFixed(0)}%`)}` +
-      `<br/>${formatNumber(v[4])} עולים (${isolateLtr(`${v[3].toFixed(1)}%`)} מכלל העולים)${v[4] < minCount ? "<br/>מעט עולים: האחוז לא יציב" : ""}`);
+export function ageHistOption(h: AgeHist, prev: AgeHist | null, mode: SexMode, width: AgeWidth, active: number | null, isPhone: boolean): EChartsOption {
+  const now = agePercents(h, mode);
+  const before = prev ? agePercents(prev, mode) : null;
+  const k = now.length;
+  const top = Math.max(1, ...now.flatMap((s) => s.values), ...(before ? before.flatMap((s) => s.values) : []));
+  // מיקום העמודה ה-j בתוך הקטגוריה, כדי לצייר עליה את הסימן של התקופה הקודמת
+  const offset = (band: number, j: number) => {
+    const usable = band * (1 - CAT_GAP);
+    const bw = usable / (k + BAR_GAP * (k - 1));
+    return { center: -usable / 2 + bw / 2 + j * bw * (1 + BAR_GAP), bw };
   };
-  const valueAxis = {
-    type: "value" as const, min: 30, max: 70, interval: 10, name: "נשים מתוך העולים בגיל", nameLocation: "middle" as const,
-    nameGap: isPhone ? 30 : 48, nameTextStyle: { color: TEXT, fontSize: 14 },
-    axisLabel: { color: TEXT, formatter: (v: number) => `${v}%` }, splitLine: { lineStyle: { color: GRID } },
-  };
-  const catAxis = {
-    type: "category" as const, data: ages, name: "גיל", nameLocation: "middle" as const, nameGap: isPhone ? 50 : 32,
-    nameTextStyle: { color: TEXT, fontSize: 14 }, axisTick: { show: false }, axisLine: { show: false },
-    axisLabel: { color: TEXT, fontSize: isPhone ? 12 : 13 }, inverse: isPhone,
-  };
-  const half = isPhone ? "xAxis" : "yAxis";
-  const areaLabel = (text: string, color: string, pos: string) => ({ show: true, position: pos, formatter: embedRtl(text), color, fontSize: 14, fontWeight: "bold" as const });
-  // ציר הערכים של העמודות מתחיל ב-30, ולכן הבסיס השקוף מחושב מ-30
-  const barAxis = isPhone ? { xAxis: { ...valueAxis }, yAxis: catAxis } : { xAxis: catAxis, yAxis: { ...valueAxis } };
   return {
     ...baseOption(),
-    animationDuration: 300, animationDurationUpdate: 300,
+    animationDuration: 200, animationDurationUpdate: 200,
     legend: { show: false },
-    tooltip: { ...tooltipBase(), trigger: "item" },
-    grid: isPhone ? { left: 56, right: 14, top: 34, bottom: 52 } : { left: 70, right: 20, top: 22, bottom: 52 },
-    xAxis: [barAxis.xAxis, { ...barAxis.xAxis, show: false, ...(isPhone ? { min: 0, max: 40 } : {}) }],
-    yAxis: [barAxis.yAxis, { ...barAxis.yAxis, show: false, ...(isPhone ? {} : { min: 0, max: 40 }) }],
+    // בלי תיבת ריחוף: הפרטים מוצגים בתיבה הקבועה מעל התרשים. הציר רק מדווח על קבוצת הגיל שמתחת לעכבר
+    tooltip: { trigger: "axis", showContent: false, axisPointer: { type: "shadow", shadowStyle: { color: "rgba(31,41,51,0.05)" } } },
+    grid: { left: isPhone ? 52 : 64, right: isPhone ? 10 : 20, top: width === 10 ? (isPhone ? 44 : 30) : 16, bottom: 56, containLabel: true },
+    xAxis: { ...xAxisBase("גיל בעת העלייה (שנים)"), type: "category", data: h.labels, nameGap: 34,
+      axisTick: { alignWithLabel: true }, axisLabel: { color: TEXT, fontSize: isPhone ? 11 : 13, hideOverlap: true } },
+    yAxis: { ...yAxisBase(mode === "both" ? "אחוז מאותו מין (%)" : "אחוז מהעולים (%)"), type: "value", min: 0, nameGap: isPhone ? 40 : 50,
+      max: Math.ceil((top * 1.15) / 5) * 5, axisLabel: { color: TEXT, formatter: (v: number) => `${v}%` } },
     series: [
-      { ...stem(true), xAxisIndex: 1, yAxisIndex: 1 },
-      { ...stem(false), xAxisIndex: 1, yAxisIndex: 1 },
-      ...(prev ? [{
-        type: "scatter" as const, name: "התקופה שלפני", data: points(prev, false), z: 4,
-        itemStyle: { color: "transparent", borderColor: PREV, borderWidth: 1.5, borderType: "dashed" as const }, tooltip: { formatter: tip("התקופה שלפני") },
+      ...now.map((s) => ({
+        type: "bar" as const, name: SEX_NAME[s.key], barCategoryGap: `${CAT_GAP * 100}%`, barGap: `${BAR_GAP * 100}%`, z: 2,
+        data: s.values.map((v, i) => ({ value: v, itemStyle: { color: SEX_COLOR[s.key], opacity: active === null || active === i ? 1 : 0.25 } })),
+        // הערך מעל העמודה (ברוחב 10 שנים) מצויר בסדרה הנפרדת למטה, מעל העמודה וגם מעל הקו של התקופה הקודמת
+        label: { show: false },
+        emphasis: { disabled: true },
+      })),
+      ...(before || width === 10 ? [{
+        // התקופה הקודמת: קו כהה דק לרוחב כל עמודה, בגובה הערך שלה אז. וברוחב 10 שנים: הערך כתוב מעל שניהם
+        type: "custom" as const, name: "prev", silent: true, z: 5,
+        data: h.labels.map((_, i) => [i, ...now.map((s) => s.values[i]), ...(before ? before.map((s) => s.values[i]) : now.map(() => 0))]),
+        renderItem: (_: unknown, api: { value: (d: number) => number; coord: (v: number[]) => number[]; size: (v: number[]) => number[] }) => {
+          const i = api.value(0);
+          const band = api.size([1, 0])[0];
+          const dim = active === null || active === i ? 1 : 0.3;
+          return { type: "group", children: now.flatMap((_s, j) => {
+            const vNow = api.value(1 + j);
+            const vPrev = api.value(1 + k + j);
+            const { center, bw } = offset(band, j);
+            const [x, yNow] = api.coord([i, vNow]);
+            const yPrev = api.coord([i, vPrev])[1];
+            const out: unknown[] = [];
+            if (before) out.push({ type: "line", shape: { x1: x + center - bw / 2 - 1, y1: yPrev, x2: x + center + bw / 2 + 1, y2: yPrev },
+              style: { stroke: "#2B3440", lineWidth: 2, opacity: 0.9 * dim } });
+            // בטלפון, כשיש שתי עמודות צרות, הערך כתוב לאורך העמודה (מסובב) כדי שלא יעלה על השכן
+            const vertical = isPhone && k > 1;
+            if (width === 10) out.push({ type: "text", x: x + center, y: Math.min(yNow, before ? yPrev : yNow) - 4, rotation: vertical ? Math.PI / 2 : 0,
+              style: { text: `${vNow.toFixed(1)}%`, align: vertical ? "left" : "center", verticalAlign: vertical ? "middle" : "bottom", fill: TEXT,
+                font: `bold ${isPhone ? 10 : 12}px ${FONT}`, opacity: dim } });
+            return out;
+          }) };
+        },
       }] : []),
-      {
-        type: "scatter" as const, name: "התקופה שנבחרה", data: points(now, true), z: 3,
-        itemStyle: { borderColor: "#FFFFFF", borderWidth: 1.5 }, tooltip: { formatter: tip("התקופה שנבחרה") },
-        label: { show: true, distance: 4, fontSize: isPhone ? 11 : 12, fontWeight: "bold" as const, color: TEXT,
-          formatter: (p: { value: number[] }) => `${p.value[2].toFixed(0)}%` },
-        labelLayout: { hideOverlap: true },
-        markLine: { symbol: "none", silent: true, animation: false, data: [{ [half]: 50, lineStyle: { color: TEXT, width: 1.5, type: "solid" as const },
-          label: { show: !isPhone, position: "insideEndTop", formatter: "חצי-חצי", color: TEXT, fontSize: 12 } }] },
-        markArea: { silent: true, data: [
-          [{ [half]: 50, itemStyle: { color: "rgba(230,159,0,0.08)" }, label: areaLabel("יותר נשים", "#8A5F00", isPhone ? "insideTopRight" : "insideTopLeft") }, { [half]: 70 }],
-          [{ [half]: 30, itemStyle: { color: "rgba(0,114,178,0.06)" }, label: areaLabel("יותר גברים", MEN, isPhone ? "insideTopLeft" : "insideBottomLeft") }, { [half]: 50 }],
-        ] },
-      },
     ],
   } as EChartsOption;
 }
 
-// ---------- 4. מה הם עושים? ----------
+// ---------- 4. מקצוע ----------
 
-const JOB_MISSING = new Set(["אחר"]); // "לא צוין" לא נכנס לתרשים בכלל
+/** לא נכנסים לדירוג המקצועות: חסר, לא מוגדר, תלמידים, סטודנטים, פנסיונרים ועקרות בית. */
+export const NOT_A_JOB = new Set(["לא צויין", "מקצוע לא מוגדר", 'תלמיד בי"ס יסודי ותכון', "תלמיד ישיבה", "סטודנט", "פנסיונר / רנטייר", "עקרת בית"]);
+
+export interface JobRow { name: string; n: number; pct: number; prevN: number | null; prevPct: number | null }
 
 /**
- * מקצוע במפת ריבועים (treemap): כל ריבוע הוא קבוצת מקצוע, והשטח שלו = אחוז העולים בקבוצה. כחול כהה יותר = קבוצה
- * גדולה יותר; "לא צוין" ו"אחר" באפור. בכל ריבוע כתוב האחוז, ואם יש תקופה קודמת גם השינוי בנקודות אחוז.
+ * 4. עשרת המקצועות הנפוצים: lollipop. שמות המקצועות בימין, הקו גדל שמאלה מאפס, וצבע אחד.
+ * המספרים בעמודה נפרדת בצד שמאל (ציר Y שני), כך שאף מספר לא עולה על קו או על עיגול.
  */
-export function jobsOption(now: { groups: string[]; counts: number[]; n: number }, prev: { counts: number[]; n: number } | null, isPhone: boolean): EChartsOption {
-  // האחוזים מתוך העולים שהמקצוע שלהם ידוע
-  const skip = now.groups.indexOf("לא צוין");
-  const known = (g: { counts: number[]; n: number }) => g.n - (skip >= 0 ? g.counts[skip] : 0);
-  const pct = (c: number, n: number) => (n ? (c / n) * 100 : 0);
-  const items = now.groups.map((g, i) => ({ g, i, p: pct(now.counts[i], known(now)), q: prev ? pct(prev.counts[i], known(prev)) : null }))
-    .filter((x) => x.i !== skip && now.counts[x.i] > 0).sort((a, b) => b.p - a.p);
-  const ranked = items.filter((x) => !JOB_MISSING.has(x.g));
-  const shade = (k: number) => SEQUENTIAL[Math.max(3, 9 - Math.round((k / Math.max(1, ranked.length - 1)) * 6))];
+export function jobsOption(rows: JobRow[], isPhone: boolean): EChartsOption {
   const pp = (d: number) => `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}`;
+  const names = rows.map((r) => r.name);
   return {
     ...baseOption(),
+    animationDuration: 250, animationDurationUpdate: 250,
     legend: { show: false },
     tooltip: { ...tooltipBase(), trigger: "item", formatter: (p: unknown) => {
-      const d = (p as { data: { name: string; value: number; p: number; q: number | null } }).data;
-      return rtlTooltip(`<b>${d.name}</b><br/>${formatNumber(d.value)} עולים, ${isolateLtr(`${d.p.toFixed(1)}%`)} מהעולים שהמקצוע שלהם ידוע` +
-        (d.q !== null ? `<br/>בתקופה שלפני: ${isolateLtr(`${d.q.toFixed(1)}%`)}<br/>שינוי: ${isolateLtr(pp(d.p - d.q))} נקודות אחוז` : ""));
+      const r = rows[(p as { dataIndex: number }).dataIndex];
+      return rtlTooltip(`<b>${r.name}</b><br/>${formatNumber(r.n)} עולים<br/>${isolateLtr(`${r.pct.toFixed(1)}%`)} מבעלי מקצוע` +
+        (r.prevN !== null && r.prevPct !== null ? `<br/>בתקופה הקודמת: ${formatNumber(r.prevN)} (${isolateLtr(`${r.prevPct.toFixed(1)}%`)})` +
+          `<br/>שינוי: ${isolateLtr(signedNumber(r.n - r.prevN))} עולים, ${isolateLtr(pp(r.pct - r.prevPct))} נקודות אחוז` : ""));
     } },
-    series: [{
-      type: "treemap", roam: false, nodeClick: false, breadcrumb: { show: false }, left: 0, right: 0, top: 0, bottom: 0,
-      itemStyle: { borderColor: "#FFFFFF", borderWidth: 2, gapWidth: 2 },
-      label: { show: true, overflow: isPhone ? "break" : "truncate", fontSize: isPhone ? 11 : 13, lineHeight: isPhone ? 14 : 17 },
-      upperLabel: { show: false },
-      data: items.map((x) => {
-        const k = ranked.indexOf(x);
-        const color = k === -1 ? NO_OLIM : shade(k);
-        const dark = k !== -1 && SEQUENTIAL.indexOf(color) >= 6;
-        return {
-          name: x.g, value: now.counts[x.i], p: x.p, q: x.q,
-          itemStyle: { color },
-          label: { color: dark ? "#FFFFFF" : TEXT,
-            formatter: embedRtl(`${x.g}\n${x.p.toFixed(0)}%${x.q !== null && Math.abs(x.p - x.q) >= 0.5 ? `  (${pp(x.p - x.q)})` : ""}`) },
-        };
-      }),
-    }],
+    grid: { left: isPhone ? 8 : 16, right: isPhone ? 8 : 16, top: 8, bottom: 44, containLabel: true },
+    xAxis: { ...xAxisBase("מספר עולים"), type: "value", min: 0, inverse: true, nameGap: 30,
+      axisLabel: { color: TEXT, fontSize: isPhone ? 10 : 12, formatter: (v: number) => formatNumber(v), hideOverlap: true },
+      splitLine: { lineStyle: { color: GRID } } },
+    yAxis: [
+      { type: "category", data: names, inverse: true, position: "right", axisTick: { show: false }, axisLine: { show: false },
+        axisLabel: { color: TEXT, fontSize: isPhone ? 12 : 14, width: isPhone ? 110 : 190, overflow: "break", margin: 10 } },
+      // עמודת המספרים: ציר נפרד בצד שמאל, מחוץ לאזור הקווים
+      { type: "category", data: rows.map((r) => formatNumber(r.n)), inverse: true, position: "left", axisTick: { show: false }, axisLine: { show: false },
+        axisLabel: { color: TEXT, fontSize: 16, fontWeight: "bold", margin: 12, align: "right" } },
+    ],
+    series: [
+      { type: "bar", data: rows.map((r) => r.n), barWidth: 2, itemStyle: { color: ACCENT }, silent: true, z: 1, tooltip: { show: false } },
+      { type: "scatter", data: rows.map((r) => r.n), symbolSize: isPhone ? 12 : 15, itemStyle: { color: ACCENT, borderColor: "#FFFFFF", borderWidth: 1.5 }, z: 3 },
+    ],
   } as EChartsOption;
 }
