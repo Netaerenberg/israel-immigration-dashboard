@@ -178,6 +178,7 @@ export const countryFromMap = (name: string) => fromMap(name);
 export const WOMEN = "#D6336C"; // ורוד-אדום: נשים (בכל מקום בעמוד שבו מוצג מין)
 export const MEN = "#0072B2"; // כחול: גברים
 export const EVERYONE = "#6B7785"; // אפור: כולם
+const PREV_MARK = "#8A96A3"; // אפור: סימן התקופה הקודמת על העמודות
 export type SexMode = "both" | "women" | "men" | "all";
 
 /** האחוזים שהתרשים מציג. נשים מול גברים: מתוך אותו מין. קבוצה אחת: מתוך הקבוצה. */
@@ -247,13 +248,26 @@ export function ageHistOption(h: AgeHist, prev: AgeHist | null, mode: SexMode, w
             const [x, yNow] = api.coord([i, vNow]);
             const yPrev = api.coord([i, vPrev])[1];
             const out: unknown[] = [];
-            if (before) out.push({ type: "line", shape: { x1: x + center - bw / 2 - 1, y1: yPrev, x2: x + center + bw / 2 + 1, y2: yPrev },
-              style: { stroke: "#2B3440", lineWidth: 2, opacity: 0.9 * dim } });
-            // בטלפון, כשיש שתי עמודות צרות, הערך כתוב לאורך העמודה (מסובב) כדי שלא יעלה על השכן
-            const vertical = isPhone && k > 1;
-            if (width === 10) out.push({ type: "text", x: x + center, y: Math.min(yNow, before ? yPrev : yNow) - 4, rotation: vertical ? Math.PI / 2 : 0,
-              style: { text: `${vNow.toFixed(1)}%`, align: vertical ? "left" : "center", verticalAlign: vertical ? "middle" : "bottom", fill: TEXT,
-                font: `bold ${isPhone ? 10 : 12}px ${FONT}`, opacity: dim } });
+            if (before) out.push({ type: "line", shape: { x1: x + center - bw / 2, y1: yPrev, x2: x + center + bw / 2, y2: yPrev },
+              style: { stroke: PREV_MARK, lineWidth: 2, opacity: dim } });
+            if (width === 10) {
+              // הערך שייך לעמודה שלו: מעליה, ואם הסימן של התקופה הקודמת נמצא בדיוק שם, בתוך ראש העמודה בלבן.
+              // בטלפון, כשיש שתי עמודות צרות, הערך מסובב לאורך העמודה ובתוכה, כדי שלא יגע בשכנה
+              const vertical = isPhone && k > 1;
+              const text = `${vNow.toFixed(1)}%`;
+              const fs = isPhone ? 10 : 12;
+              const len = vertical ? text.length * fs * 0.6 + 4 : fs + 2;
+              const yBase = api.coord([i, 0])[1];
+              const room = yBase - yNow;
+              const hits = before !== null && yPrev >= yNow - 6 - len && yPrev <= yNow + 3;
+              const inside = room >= len + 6 && (vertical || hits);
+              // מסובב בתוך העמודה: נצמד לתחתית, רחוק מהסימנים של התקופה הקודמת (שנמצאים בדרך כלל גבוה יותר)
+              const y = inside ? (vertical ? yBase - 4 : yNow + 4) : (hits ? Math.min(yPrev, yNow) : yNow) - 4;
+              out.push({ type: "text", x: x + center, y, rotation: vertical ? Math.PI / 2 : 0,
+                style: { text, fill: inside ? "#FFFFFF" : TEXT, font: `bold ${fs}px ${FONT}`, opacity: dim,
+                  align: vertical ? "left" : "center",
+                  verticalAlign: vertical ? "middle" : inside ? "top" : "bottom" } });
+            }
             return out;
           }) };
         },
@@ -266,6 +280,14 @@ export function ageHistOption(h: AgeHist, prev: AgeHist | null, mode: SexMode, w
 
 /** לא נכנסים לדירוג המקצועות: חסר, לא מוגדר, תלמידים, סטודנטים, פנסיונרים ועקרות בית. */
 export const NOT_A_JOB = new Set(["לא צויין", "מקצוע לא מוגדר", 'תלמיד בי"ס יסודי ותכון', "תלמיד ישיבה", "סטודנט", "פנסיונר / רנטייר", "עקרת בית"]);
+
+/** שבירת שורות רק בין מילים (לא באמצע מילה), עד max תווים בשורה. */
+const wrapWords = (text: string, max: number) => text.split(" ").reduce<string[]>((lines, w) => {
+  const last = lines[lines.length - 1];
+  if (last !== undefined && (last + " " + w).length <= max) lines[lines.length - 1] = `${last} ${w}`;
+  else lines.push(w);
+  return lines;
+}, []).join("\n");
 
 export interface JobRow { name: string; n: number; pct: number; prevN: number | null; prevPct: number | null }
 
@@ -292,7 +314,7 @@ export function jobsOption(rows: JobRow[], isPhone: boolean): EChartsOption {
       splitLine: { lineStyle: { color: GRID } } },
     yAxis: [
       { type: "category", data: names, inverse: true, position: "right", axisTick: { show: false }, axisLine: { show: false },
-        axisLabel: { color: TEXT, fontSize: isPhone ? 12 : 14, width: isPhone ? 110 : 190, overflow: "break", margin: 10 } },
+        axisLabel: { color: TEXT, fontSize: isPhone ? 12 : 14, margin: 8, formatter: (v: string) => wrapWords(v, isPhone ? 11 : 22) } },
       // עמודת המספרים: ציר נפרד בצד שמאל, מחוץ לאזור הקווים
       { type: "category", data: rows.map((r) => formatNumber(r.n)), inverse: true, position: "left", axisTick: { show: false }, axisLine: { show: false },
         axisLabel: { color: TEXT, fontSize: 16, fontWeight: "bold", margin: 12, align: "right" } },

@@ -488,8 +488,8 @@ function AgeSection({ rows, range, prev, countries, who, isPhone, onClear }: Sli
           {series.map((s) => <LegendSwatch key={s.key} colors={[SEX_COLOR[s.key]]} width={16}>{SEX_NAME[s.key]}</LegendSwatch>)}
           {before && (
             <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: "0.9rem" }}>
-              <svg width="18" height="10" aria-hidden><line x1="0" y1="5" x2="18" y2="5" stroke="#2B3440" strokeWidth="2" /></svg>
-              קו כהה דק על עמודה: הערך בתקופה הקודמת ({rangeLabel(prev as Range)})
+              <svg width="18" height="10" aria-hidden><line x1="0" y1="5" x2="18" y2="5" stroke="#8A96A3" strokeWidth="2" /></svg>
+              קו אפור דק על עמודה: הערך בתקופה הקודמת ({rangeLabel(prev as Range)})
             </Box>
           )}
         </Box>
