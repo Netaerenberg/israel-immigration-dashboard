@@ -32,7 +32,9 @@ export function sankeyOption(rows: Oleh[], selCountries: string[], cluster: numb
   const countries = selCountries.length ? selCountries : [ALL];
   const isAll = countries.includes(ALL);
   const mine = rows.filter((r) => isAll || countries.includes(r.country));
-  const label = countries.join(", ");
+  const label = countries.length > 3 ? `${countries.length} ארצות` : countries.join(", ");
+  // צבע לכל ארץ רק כשמשווים בין כמה ארצות (עד 6). באשכול שלם יש יותר ארצות, והפסים בגוון אחד
+  const compare = countries.length > 1 && countries.length <= COMPARE_COLORS.length;
   const total = mine.length;
 
   // לכל אשכול: כמה עולים. לכל יישוב: כמה עולים ובאיזה אשכול (יישוב שעבר אשכול בין המדדים נספר בכל אחד בנפרד)
@@ -70,7 +72,7 @@ export function sankeyOption(rows: Oleh[], selCountries: string[], cluster: numb
       label: { fontWeight: "bold" as const },
     })).filter((n) => byCluster[n.k - 1] > 0 && visible(n.k)),
     ...countries.map((c, i) => ({
-      name: c, depth: 2, itemStyle: { color: countries.length > 1 ? countryColor(i) : TEXT },
+      name: c, depth: 2, itemStyle: { color: compare ? countryColor(i) : TEXT },
       label: { position: "right" as const, fontWeight: "bold" as const, fontSize: 16 },
     })),
   ];
@@ -80,7 +82,7 @@ export function sankeyOption(rows: Oleh[], selCountries: string[], cluster: numb
     // פס מכל אשכול לכל ארץ, בצבע הארץ (כשיש יותר מארץ אחת), כדי שאפשר יהיה לעקוב אחרי כל ארץ
     ...countries.flatMap((c, ci) => byCountry.get(c)!.map((v, i) => ({
       source: clusterName(i + 1), target: c, value: v,
-      ...(countries.length > 1 ? { lineStyle: { color: countryColor(ci), opacity: 0.5 } } : {}),
+      ...(compare ? { lineStyle: { color: countryColor(ci), opacity: 0.5 } } : {}),
     })).filter((l, i) => l.value > 0 && visible(i + 1))),
   ];
 

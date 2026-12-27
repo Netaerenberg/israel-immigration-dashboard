@@ -22,10 +22,11 @@ const times = (r: number) => (r >= 1 ? `פי ${r.toFixed(1)} מהצפוי` : r >
 export function heatmapOption(
   countries: string[], cells: Cell[], selCountries: string[], selCluster: number | null, isPhone: boolean,
   shown: Record<number, boolean> = {}, // אילו קטעים במקרא מוצגים (לפי מספר הקטע). חסר = מוצג
+  wholeCluster = false, // נבחר אשכול שלם: מסגרת סביב העמודה, ולא סביב תאים או שורות
 ): EChartsOption {
   const point = (c: Cell) => [c.cluster - 1, countries.indexOf(c.country) + HEADER_ROWS.length];
   const picked = (country: string) => selCountries.includes(country);
-  const isSel = (c: Cell) => picked(c.country) && c.cluster === selCluster;
+  const isSel = (c: Cell) => !wholeCluster && picked(c.country) && c.cluster === selCluster;
   // התא הנבחר מצויר אחרון, כדי שהתאים השכנים לא יכסו את המסגרת שלו
   const reliable = cells.filter((c) => !isUnstable(c)).sort((a, b) => Number(isSel(a)) - Number(isSel(b)));
   const unstable = cells.filter(isUnstable);
@@ -44,7 +45,7 @@ export function heatmapOption(
   // בטלפון התאים צרים מדי לסימן האחוז
   const percent = (share: number) => `${share > 0 && share < 0.005 ? "<1" : Math.round(share * 100)}${isPhone ? "" : "%"}`;
   const shareLabel = (c: Cell, color = TEXT) => ({
-    show: c.country === ALL || picked(c.country), formatter: percent(c.share), color, fontWeight: "bold",
+    show: c.country === ALL || (wholeCluster ? c.cluster === selCluster : picked(c.country)), formatter: percent(c.share), color, fontWeight: "bold",
   });
   const logRatio = (c: Cell) => Math.max(-LOG_MAX, Math.min(LOG_MAX, Math.log2(c.ratio)));
   const totals = new Map<string, number>();
@@ -54,8 +55,8 @@ export function heatmapOption(
     const text = n !== undefined && !isPhone ? embedRtl(`${v} (${formatNumber(n)})`) : v;
     // כשנבחרו כמה ארצות, שם כל ארץ בצבע שלה בתרשים הזרימה (אותו סדר צבעים)
     const i = selCountries.indexOf(v);
-    if (selCountries.length > 1 && i >= 0) return `{c${i % COMPARE_COLORS.length}|${text}}`;
-    return v === POP_ROW || v === ALL || picked(v) ? `{strong|${text}}` : text;
+    if (!wholeCluster && selCountries.length > 1 && selCountries.length <= COMPARE_COLORS.length && i >= 0) return `{c${i}|${text}}`;
+    return v === POP_ROW || v === ALL || (!wholeCluster && picked(v)) ? `{strong|${text}}` : text;
   };
   const border = (c: Cell) => (isSel(c) ? { borderColor: SELECT, borderWidth: 4 } : { borderColor: "#FFFFFF", borderWidth: 1 });
 
@@ -64,7 +65,9 @@ export function heatmapOption(
     legend: { show: false },
     tooltip: { ...baseOption().tooltip, formatter: tooltip },
     grid: { left: 20, right: 30, top: 10, bottom: 90, containLabel: true },
-    xAxis: { ...xAxisBase(LABELS.peri), type: "category", data: CLUSTERS.map(String), splitArea: { show: false } },
+    // triggerEvent: לחיצה על מספר אשכול בוחרת את כל האשכול (כל הארצות). המספר שנבחר מודגש בירוק
+    xAxis: { ...xAxisBase(LABELS.peri), type: "category", data: CLUSTERS.map(String), splitArea: { show: false }, triggerEvent: true,
+      axisLabel: { fontSize: 15, fontWeight: "bold", color: (v: string) => (wholeCluster && Number(v) === selCluster ? SELECT : TEXT) } },
     // triggerEvent: לחיצה על שם ארץ בוחרת את כל הארץ (כל האשכולות)
     yAxis: { ...yAxisBase(""), type: "category", data: [...HEADER_ROWS, ...countries], inverse: true, splitLine: { show: false },
       axisTick: { show: false }, axisLine: { show: false }, triggerEvent: true,
@@ -135,13 +138,23 @@ export function heatmapOption(
       },
       // ארצות שלמות נבחרו (בלי אשכול): מסגרת ירוקה סביב כל שורה שנבחרה.
       // סדרה מותאמת (custom) ולא markArea, כי markArea מצויר מתחת לתאים
-      ...(selCluster === null ? [{
+      ...(selCluster === null && !wholeCluster ? [{
         type: "custom", silent: true, z: 10,
         data: selCountries.filter((c) => countries.includes(c)).map((c) => [0, countries.indexOf(c) + HEADER_ROWS.length]),
         renderItem: (_: unknown, api: { value: (i: number) => number; coord: (v: number[]) => number[]; size: (v: number[]) => number[] }) => {
           const [x, y] = api.coord([0, api.value(1)]);
           const [w, h] = api.size([1, 1]);
           return { type: "rect", shape: { x: x - w / 2, y: y - h / 2, width: w * 10, height: h },
+            style: { fill: "none", stroke: SELECT, lineWidth: 4 } };
+        },
+      }] : []),
+      // אשכול שלם נבחר: מסגרת ירוקה סביב כל העמודה, בשורות הארצות
+      ...(wholeCluster && selCluster !== null ? [{
+        type: "custom", silent: true, z: 10, data: [[selCluster - 1, HEADER_ROWS.length]],
+        renderItem: (_: unknown, api: { coord: (v: number[]) => number[]; size: (v: number[]) => number[] }) => {
+          const [x, y] = api.coord([selCluster - 1, HEADER_ROWS.length]);
+          const [w, h] = api.size([1, 1]);
+          return { type: "rect", shape: { x: x - w / 2, y: y - h / 2, width: w, height: h * countries.length },
             style: { fill: "none", stroke: SELECT, lineWidth: 4 } };
         },
       }] : []),
