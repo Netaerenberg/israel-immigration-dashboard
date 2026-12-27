@@ -3,12 +3,15 @@ import type { EChartsOption } from "echarts";
 import { CLUSTERS, LABELS } from "../../lib/constants";
 import { embedRtl, formatNumber, formatPercent, rtlTooltip } from "../../lib/format";
 import { DIVERGING, MUTED, TEXT, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import { ALL, COMPARE_COLORS, MIN_N, SELECT_COLOR, isUnstable, type Cell } from "./data";
+import { ALL, COMPARE_COLORS, SELECT_COLOR, isUnstable, type Cell } from "./data";
 
 const SELECT = SELECT_COLOR; // מסגרת התא הנבחר, באותו ירוק של היישובים במפת ישראל
 // שורת הייחוס שמעל הארצות: אחוז תושבי ישראל בכל אשכול, ושורה ריקה שמפרידה בין שני סולמות הצבע
 const POP_ROW = "תושבי ישראל (%)";
 const HEADER_ROWS = [POP_ROW, ""];
+// תא שאין בו מספיק עולים (פחות מ-MIN_N בפועל וגם בצפוי): אפור אחיד במקום צבע היחס, כי היחס בו לא יציב.
+// בהיר מהשורה העליונה של האוכלוסייה, ובלי קווים, כדי לא להעמיס
+const FEW = "#E4E7EB";
 const LOG_MAX = 3; // קצה הסולם: פי 8 יותר או פחות (מעבר לזה התא נצבע כמו הקצה)
 
 /** גובה מפת החום: שורות הארצות, שורת האוכלוסייה והרווח שמתחתיה, ומקום לציר ולמקרא. */
@@ -71,16 +74,12 @@ export function heatmapOption(
       } } },
     // מקרא בקטעים שאפשר ללחוץ עליהם: לחיצה על צבע מסתירה או מחזירה את התאים בטווח הזה (בהירים),
     // כך אפשר למשל להשאיר רק את התאים הכחולים הכהים ("פי 4 ומעלה יותר"). ריחוף על קטע מדגיש את התאים שלו
-    // פריט מקרא לתאים המקווקווים, ליד מקרא הצבעים: ריבוע עם קווים אלכסוניים ותווית
+    // פריט מקרא לתאים שאין בהם מספיק עולים, ליד מקרא הצבעים: ריבוע אפור ותווית
     graphic: [{
       type: "group", right: 30, bottom: 6,
       children: [
-        { type: "rect", shape: { x: 0, y: 0, width: 28, height: 18 }, style: { fill: "#FFFFFF", stroke: "#AEB6BF", lineWidth: 1 } },
-        ...[0, 7, 14, 21].map((d) => ({
-          type: "line" as const, shape: { x1: d, y1: 18, x2: Math.min(d + 7, 28), y2: 18 - Math.min(7, 28 - d) * 18 / 7 },
-          style: { stroke: "#AEB6BF", lineWidth: 1.5 },
-        })),
-        { type: "text", x: -8, y: 9, style: { text: `מקווקו: פחות מ-${MIN_N} עולים`, fill: TEXT, fontSize: 13, align: "right", verticalAlign: "middle" } },
+        { type: "rect", shape: { x: 0, y: 0, width: 28, height: 18 }, style: { fill: FEW, stroke: "#C9CED3", lineWidth: 1 } },
+        { type: "text", x: -8, y: 9, style: { text: `אפור: אין מספיק עולים`, fill: TEXT, fontSize: 13, align: "right", verticalAlign: "middle" } },
       ],
     }],
     visualMap: [{
@@ -98,8 +97,8 @@ export function heatmapOption(
       outOfRange: { color: "#F5F6F7" },
       selected: shown, // נשמר בעמוד, כדי שלחיצה על תא (שמציירת את המפה מחדש) לא תחזיר צבעים שהוסתרו
     }, {
-      // ECharts דורש visualMap לכל סדרת heatmap (אחרת העמוד קורס בסביבת הפיתוח). לתאים הלא יציבים: לבן קבוע
-      type: "continuous", seriesIndex: 1, min: -1, max: 1, dimension: 2, show: false, inRange: { color: ["#FFFFFF", "#FFFFFF"] },
+      // ECharts דורש visualMap לכל סדרת heatmap (אחרת העמוד קורס בסביבת הפיתוח). לתאים הלא יציבים: אפור קבוע
+      type: "continuous", seriesIndex: 1, min: -1, max: 1, dimension: 2, show: false, inRange: { color: [FEW, FEW] },
     }, {
       // אחוז האוכלוסייה: בהירות של אפור, נפרד מהכחול והכתום ששמורים ליחס
       type: "continuous", seriesIndex: 2, min: 0, max: Math.max(...popCells.map((c) => c.pop)), dimension: 2, show: false,
@@ -120,9 +119,8 @@ export function heatmapOption(
         name: "לא יציב",
         data: unstable.map((c) => ({
           value: [...point(c), 0], cell: c,
-          label: { ...shareLabel(c), backgroundColor: "#FFFFFF", padding: 2 },
-          itemStyle: { color: "#FFFFFF", ...border(c),
-            decal: { symbol: "rect", color: "#AEB6BF", dashArrayX: [1, 0], dashArrayY: [1.5, 4], rotation: -Math.PI / 4 } },
+          label: shareLabel(c),
+          itemStyle: { color: FEW, ...border(c) },
         })),
         emphasis: { itemStyle: { borderColor: TEXT, borderWidth: 2 } }, // ריחוף: מסגרת דקה כהה, לחיצה: ירוק
       },
