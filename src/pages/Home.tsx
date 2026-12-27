@@ -1,6 +1,6 @@
 // עמוד הפתיחה: על מה האתר (העלייה לישראל 2015-2025), הנתונים במספרים, ארצות המוצא הגדולות,
 // השאלה המרכזית לצד העולים לפי שנה, שאלות המשנה ותהליך העבודה.
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { EChartsOption } from "echarts";
 import { Avatar, Box, Button, ButtonBase, Skeleton, Stack, Typography } from "@mui/material";
 import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
@@ -29,6 +29,7 @@ export default function Home() {
     <Stack spacing={{ xs: 4, md: 5 }}>
       <Hero meta={meta.data} olim={olim.data} />
       {error && <StatusMessage severity="error">{error}</StatusMessage>}
+      <AboutAliyah />
 
       {/* השאלה המרכזית וגרף העולים לפי שנה זה לצד זה, כדי לנצל את רוחב המסך */}
       <Box sx={{ display: "grid", gridTemplateColumns: { lg: "5fr 7fr" }, gap: { xs: 4, md: 3 }, alignItems: "stretch" }}>
@@ -85,9 +86,6 @@ function Hero({ meta, olim }: { meta: Meta | null; olim: Oleh[] | null }) {
         <Typography sx={{ mt: 1.5, fontSize: { xs: "1.2rem", md: "1.4rem" }, fontWeight: 500, lineHeight: 1.45, maxWidth: "48ch" }}>
           מאילו ארצות הגיעו העולים החדשים, ובאילו יישובים בארץ הם נקלטו: במרכז או בפריפריה, ביישובים חזקים או חלשים.
         </Typography>
-        <Typography color="textSecondary" sx={{ mt: 1, maxWidth: "64ch" }}>
-          עולה חדש הוא מי שעלה לישראל ונרשם במשרד העלייה והקליטה. כל שורה בנתונים היא עולה אחד, עם ארץ המוצא שלו ויישוב הקליטה הראשון שלו.
-        </Typography>
         <Box
           component="dl" aria-label="הנתונים"
           sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, m: 0, mt: 3 }}
@@ -136,6 +134,32 @@ function TopOrigins({ olim }: { olim: Oleh[] | null }) {
       ) : (
         <Skeleton variant="rounded" height={170} />
       )}
+    </Box>
+  );
+}
+
+/**
+ * רקע על העלייה, בכרטיסים קצרים (הערת המרצה: יותר מלל על העלייה, אבל בלי שורות ארוכות).
+ * המספרים בכרטיס "גלי העלייה בתקופה" מחושבים מהנתונים של האתר (olim_final).
+ */
+function AboutAliyah() {
+  const cards: [string, ReactNode][] = [
+    ["מהי עלייה", <>הגירה של יהודים ובני משפחותיהם לישראל. <strong>חוק השבות</strong> (1950) נותן לכל יהודי, לילדיו, לנכדיו ולבני הזוג שלהם זכות לעלות ולקבל אזרחות.</>],
+    ["מי בנתונים", <>כל מי שעלה בשנים 2015-2025 ונרשם במשרד העלייה והקליטה. לכל עולה: ארץ מוצא, גיל, מין ו<strong>יישוב הקליטה</strong> שאליו הגיע. הגיל החציוני 32, וקרוב לרבע מהעולים ילדים.</>],
+    ["גלי העלייה בתקופה", <><strong>2015:</strong> שיא העלייה מצרפת. <strong>2020:</strong> ירידה בזמן מגפת הקורונה. <strong>2022:</strong> שיא התקופה, כ-77 אלף עולים, כ-80% מהם מרוסיה ומאוקראינה אחרי פרוץ המלחמה ביניהן.</>],
+    ["למה יישוב הקליטה חשוב", <>היישוב הראשון קובע לאיזו עבודה, לאילו בתי ספר ולאילו שירותים העולים יגיעו. לכן בודקים אם עולים מארצות שונות מגיעים למרכז או לפריפריה, וליישובים חזקים או חלשים.</>],
+  ];
+  return (
+    <Box component="section" aria-label="על העלייה לישראל">
+      <Typography variant="h2" color="primary" sx={{ mb: 1.5 }}>על העלייה לישראל</Typography>
+      <Box sx={{ display: "grid", gridTemplateColumns: { sm: "1fr 1fr", lg: "repeat(4, 1fr)" }, gap: 2 }}>
+        {cards.map(([title, text]) => (
+          <Box key={title} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
+            <Typography variant="h3" sx={{ fontWeight: 700, mb: 0.75 }}>{title}</Typography>
+            <Typography variant="body2" sx={{ lineHeight: 1.65 }}>{text}</Typography>
+          </Box>
+        ))}
+      </Box>
     </Box>
   );
 }
