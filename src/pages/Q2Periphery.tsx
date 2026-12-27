@@ -185,21 +185,25 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     setShown({});
   };
   const resetButton = (
-    <Button size="small" startIcon={<RestartAltRounded />} disabled={nothingPicked} onClick={resetPick}>איפוס בחירה</Button>
+    <Button size="small" startIcon={<RestartAltRounded />} disabled={nothingPicked} onClick={resetPick}
+      sx={{ px: 1.25, fontSize: "0.92rem" }} aria-label="איפוס בחירה: חזרה לברירת המחדל">איפוס בחירה</Button>
   );
   const regionPicker = (
     <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mb: 1.5 }}>
 
-      <Typography component="span" sx={{ fontWeight: 600, fontSize: "0.95rem" }}>בחירה לפי אזור:</Typography>
+      <Typography component="span" sx={{ fontWeight: 600, fontSize: "0.95rem" }}>אזור:</Typography>
       {regions.map(([g, cs]) => (
         <Button
           key={g} size="small" variant={activeRegion === g ? "contained" : "outlined"}
+          sx={{ px: 1.25, fontSize: "0.92rem", minWidth: 0 }} // צפוף, כדי שכל האזורים והאיפוס ייכנסו בשורה אחת
           aria-pressed={activeRegion === g}
           onClick={() => onSelect(activeRegion === g ? { countries: [], cluster: null } : { countries: cs, cluster: null })}
         >
           {g} ({cs.length})
         </Button>
       ))}
+      {/* בסוף השורה, אחרי האזורים */}
+      <Box sx={{ marginInlineStart: "auto" }}>{resetButton}</Box>
     </Box>
   );
 
@@ -207,7 +211,7 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
 
   return (
     <>
-      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`} sub={heatmapSub} action={resetButton}>
+      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`} sub={heatmapSub}>
         {regionPicker}
         {/* הסבר קצר על הלחיצות, כל אפשרות במסגרת משלה, מעל התרשים */}
         <Box component="ul" aria-label="מה אפשר ללחוץ" sx={{ display: "flex", flexWrap: "wrap", gap: 1, listStyle: "none", p: 0, m: 0, mb: 1.5 }}>
