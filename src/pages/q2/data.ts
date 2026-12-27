@@ -9,9 +9,13 @@ export const ALL = "כלל העולים";
 /** צבע הבחירה, משותף למפת החום ולמפת ישראל: מסגרת התא שנבחר והיישובים שלו במפה.
  * ירוק (Okabe-Ito), שלא משמש לשום דבר אחר בעמוד: כתום וכחול שמורים ליחס במפת החום. */
 export const SELECT_COLOR = "#009E73";
+/** צבעים לארצות שנבחרו להשוואה (בשמות במפת החום ובפסים של תרשים הזרימה), לפי סדר הבחירה.
+ * בלי כחול וכתום (שמורים ליחס במפת החום) ובלי הירוק של הבחירה. */
+export const COMPARE_COLORS = ["#6A3D9A", "#B8336A", "#8C564B", "#1F78B4", "#33691E", "#5F6B7A"];
 
 /** הארץ והאשכול שנבחרו במפת החום. cluster = null: נבחרה ארץ בלי אשכול. */
-export interface Selection { country: string; cluster: number | null }
+/** הבחירה בעמוד: ארץ אחת או יותר (לחיצה על שמות הארצות), ואשכול אחד או אף אחד (= כל האשכולות). */
+export interface Selection { countries: string[]; cluster: number | null }
 
 export interface Cell {
   country: string;

@@ -3,7 +3,7 @@ import type { EChartsOption } from "echarts";
 import { CLUSTERS, LABELS } from "../../lib/constants";
 import { embedRtl, formatNumber, formatPercent, rtlTooltip } from "../../lib/format";
 import { DIVERGING, MUTED, TEXT, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import { ALL, SELECT_COLOR, isUnstable, type Cell } from "./data";
+import { ALL, COMPARE_COLORS, SELECT_COLOR, isUnstable, type Cell } from "./data";
 
 const SELECT = SELECT_COLOR; // מסגרת התא הנבחר, באותו ירוק של היישובים במפת ישראל
 // שורת הייחוס שמעל הארצות: אחוז תושבי ישראל בכל אשכול, ושורה ריקה שמפרידה בין שני סולמות הצבע
@@ -17,11 +17,12 @@ export const heatmapHeight = (nCountries: number) => 110 + (nCountries + HEADER_
 const times = (r: number) => (r >= 1 ? `פי ${r.toFixed(1)} מהצפוי` : r > 0 ? `פי ${(1 / r).toFixed(1)} פחות מהצפוי` : "אין עולים");
 
 export function heatmapOption(
-  countries: string[], cells: Cell[], selCountry: string, selCluster: number | null, isPhone: boolean,
+  countries: string[], cells: Cell[], selCountries: string[], selCluster: number | null, isPhone: boolean,
   shown: Record<number, boolean> = {}, // אילו קטעים במקרא מוצגים (לפי מספר הקטע). חסר = מוצג
 ): EChartsOption {
   const point = (c: Cell) => [c.cluster - 1, countries.indexOf(c.country) + HEADER_ROWS.length];
-  const isSel = (c: Cell) => c.country === selCountry && c.cluster === selCluster;
+  const picked = (country: string) => selCountries.includes(country);
+  const isSel = (c: Cell) => picked(c.country) && c.cluster === selCluster;
   // התא הנבחר מצויר אחרון, כדי שהתאים השכנים לא יכסו את המסגרת שלו
   const reliable = cells.filter((c) => !isUnstable(c)).sort((a, b) => Number(isSel(a)) - Number(isSel(b)));
   const unstable = cells.filter(isUnstable);
@@ -40,7 +41,7 @@ export function heatmapOption(
   // בטלפון התאים צרים מדי לסימן האחוז
   const percent = (share: number) => `${share > 0 && share < 0.005 ? "<1" : Math.round(share * 100)}${isPhone ? "" : "%"}`;
   const shareLabel = (c: Cell, color = TEXT) => ({
-    show: c.country === ALL || c.country === selCountry, formatter: percent(c.share), color, fontWeight: "bold",
+    show: c.country === ALL || picked(c.country), formatter: percent(c.share), color, fontWeight: "bold",
   });
   const logRatio = (c: Cell) => Math.max(-LOG_MAX, Math.min(LOG_MAX, Math.log2(c.ratio)));
   const totals = new Map<string, number>();
@@ -48,7 +49,10 @@ export function heatmapOption(
   const rowName = (v: string) => {
     const n = totals.get(v);
     const text = n !== undefined && !isPhone ? embedRtl(`${v} (${formatNumber(n)})`) : v;
-    return v === POP_ROW || v === ALL || v === selCountry ? `{strong|${text}}` : text;
+    // כשנבחרו כמה ארצות, שם כל ארץ בצבע שלה בתרשים הזרימה (אותו סדר צבעים)
+    const i = selCountries.indexOf(v);
+    if (selCountries.length > 1 && i >= 0) return `{c${i % COMPARE_COLORS.length}|${text}}`;
+    return v === POP_ROW || v === ALL || picked(v) ? `{strong|${text}}` : text;
   };
   const border = (c: Cell) => (isSel(c) ? { borderColor: SELECT, borderWidth: 4 } : { borderColor: "#FFFFFF", borderWidth: 1 });
 
@@ -61,7 +65,10 @@ export function heatmapOption(
     // triggerEvent: לחיצה על שם ארץ בוחרת את כל הארץ (כל האשכולות)
     yAxis: { ...yAxisBase(""), type: "category", data: [...HEADER_ROWS, ...countries], inverse: true, splitLine: { show: false },
       axisTick: { show: false }, axisLine: { show: false }, triggerEvent: true,
-      axisLabel: { color: TEXT, formatter: rowName, rich: { strong: { color: TEXT, fontWeight: "bold" } } } },
+      axisLabel: { color: TEXT, formatter: rowName, rich: {
+        strong: { color: TEXT, fontWeight: "bold" },
+        ...Object.fromEntries(COMPARE_COLORS.map((c, i) => [`c${i}`, { color: c, fontWeight: "bold" }])),
+      } } },
     // מקרא בקטעים שאפשר ללחוץ עליהם: לחיצה על צבע מסתירה או מחזירה את התאים בטווח הזה (בהירים),
     // כך אפשר למשל להשאיר רק את התאים הכחולים הכהים ("פי 4 ומעלה יותר"). ריחוף על קטע מדגיש את התאים שלו
     visualMap: [{
@@ -116,12 +123,13 @@ export function heatmapOption(
         itemStyle: { borderColor: "#FFFFFF", borderWidth: 1 },
         emphasis: { disabled: true },
       },
-      // ארץ שלמה נבחרה (בלי אשכול): מסגרת ירוקה סביב כל השורה שלה.
+      // ארצות שלמות נבחרו (בלי אשכול): מסגרת ירוקה סביב כל שורה שנבחרה.
       // סדרה מותאמת (custom) ולא markArea, כי markArea מצויר מתחת לתאים
       ...(selCluster === null ? [{
-        type: "custom", silent: true, z: 10, data: [[0, countries.indexOf(selCountry) + HEADER_ROWS.length]],
-        renderItem: (_: unknown, api: { coord: (v: number[]) => number[]; size: (v: number[]) => number[] }) => {
-          const [x, y] = api.coord([0, countries.indexOf(selCountry) + HEADER_ROWS.length]);
+        type: "custom", silent: true, z: 10,
+        data: selCountries.filter((c) => countries.includes(c)).map((c) => [0, countries.indexOf(c) + HEADER_ROWS.length]),
+        renderItem: (_: unknown, api: { value: (i: number) => number; coord: (v: number[]) => number[]; size: (v: number[]) => number[] }) => {
+          const [x, y] = api.coord([0, api.value(1)]);
           const [w, h] = api.size([1, 1]);
           return { type: "rect", shape: { x: x - w / 2, y: y - h / 2, width: w * 10, height: h },
             style: { fill: "none", stroke: SELECT, lineWidth: 4 } };

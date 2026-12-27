@@ -5,7 +5,7 @@ import type { EChartsOption } from "echarts";
 import { formatNumber, formatPercent, rtlTooltip } from "../../lib/format";
 import { TEXT, TEXT_MUTED, baseOption } from "../../lib/theme";
 import type { Oleh } from "../../lib/types";
-import { ALL, SELECT_COLOR } from "./data";
+import { ALL, COMPARE_COLORS, SELECT_COLOR } from "./data";
 
 const TOP_TOWNS = 10; // יישובים בעמודה השמאלית בלי אשכול נבחר. השאר מקובצים ל"יישובים אחרים"
 const TOP_TOWNS_SELECTED = 12; // עם אשכול נבחר
@@ -24,12 +24,22 @@ export const sankeyHeight = 620;
  * עם אשכול נבחר (לחיצה על תא במפת החום): רק הזרימה של האשכול הזה, בירוק כמו מסגרת התא, בסולם משלו.
  * אשכול פריפריאלי קטן (1% מהעולים) היה נראה אחרת כחוט דק ליד האשכולות הגדולים, ושמות היישובים שלו נדחסים.
  */
-export function sankeyOption(rows: Oleh[], country: string, cluster: number | null): EChartsOption {
-  const mine = rows.filter((r) => country === ALL || r.country === country);
+/** צבע לכל ארץ שנבחרה, לפי סדר הבחירה. משותף לתרשים ולכותרת שלו. */
+export const countryColor = (i: number) => COMPARE_COLORS[i % COMPARE_COLORS.length];
+
+export function sankeyOption(rows: Oleh[], selCountries: string[], cluster: number | null): EChartsOption {
+  // כמה ארצות במקביל: מימין כל ארץ בצבע משלה, ובאמצע האשכולות שהעולים שלהן הגיעו אליהם
+  const countries = selCountries.length ? selCountries : [ALL];
+  const isAll = countries.includes(ALL);
+  const mine = rows.filter((r) => isAll || countries.includes(r.country));
+  const label = countries.join(", ");
   const total = mine.length;
 
   // לכל אשכול: כמה עולים. לכל יישוב: כמה עולים ובאיזה אשכול (יישוב שעבר אשכול בין המדדים נספר בכל אחד בנפרד)
   const byCluster = new Array<number>(10).fill(0);
+  // לכל ארץ: כמה מעוליה הגיעו לכל אשכול ("כלל העולים" = כולם)
+  const byCountry = new Map(countries.map((c) => [c, new Array<number>(10).fill(0)]));
+  for (const r of mine) for (const c of countries) if (c === ALL || c === r.country) byCountry.get(c)![r.peri! - 1]++;
   const towns = new Map<string, { town: string; k: number; n: number }>();
   for (const r of mine) {
     byCluster[r.peri! - 1]++;
@@ -59,13 +69,19 @@ export function sankeyOption(rows: Oleh[], country: string, cluster: number | nu
       name: clusterName(i + 1), k: i + 1, depth: 1, itemStyle: { color: cluster === null ? NODE : SELECT_COLOR },
       label: { fontWeight: "bold" as const },
     })).filter((n) => byCluster[n.k - 1] > 0 && visible(n.k)),
-    { name: country, depth: 2, itemStyle: { color: TEXT }, label: { position: "right" as const, fontWeight: "bold" as const, fontSize: 16 } },
+    ...countries.map((c, i) => ({
+      name: c, depth: 2, itemStyle: { color: countries.length > 1 ? countryColor(i) : TEXT },
+      label: { position: "right" as const, fontWeight: "bold" as const, fontSize: 16 },
+    })),
   ];
   const links = [
     ...top.map((t) => ({ source: townName(t), target: clusterName(t.k), value: t.n })),
     ...rest.map((v, i) => ({ source: OTHERS, target: clusterName(i + 1), value: v })).filter((l) => l.value > 0),
-    ...byCluster.map((v, i) => ({ source: clusterName(i + 1), target: country, value: v }))
-      .filter((l, i) => l.value > 0 && visible(i + 1)),
+    // פס מכל אשכול לכל ארץ, בצבע הארץ (כשיש יותר מארץ אחת), כדי שאפשר יהיה לעקוב אחרי כל ארץ
+    ...countries.flatMap((c, ci) => byCountry.get(c)!.map((v, i) => ({
+      source: clusterName(i + 1), target: c, value: v,
+      ...(countries.length > 1 ? { lineStyle: { color: countryColor(ci), opacity: 0.5 } } : {}),
+    })).filter((l, i) => l.value > 0 && visible(i + 1))),
   ];
 
   return {
@@ -73,7 +89,7 @@ export function sankeyOption(rows: Oleh[], country: string, cluster: number | nu
     legend: { show: false },
     tooltip: { ...baseOption().tooltip, trigger: "item", formatter: (p: unknown) => {
       const d = p as { dataType: string; name: string; value: number; data: { source?: string; target?: string } };
-      const share = ` (${formatPercent(d.value / total)} מעולי ${country === ALL ? "כל הארצות" : country})`;
+      const share = ` (${formatPercent(d.value / total)} מעולי ${isAll ? "כל הארצות" : label})`;
       if (d.dataType === "edge") return rtlTooltip(`<b>${d.data.source}</b>, ${d.data.target}<br/>${formatNumber(d.value)} עולים${share}`);
       return rtlTooltip(`<b>${d.name}</b><br/>${formatNumber(d.value)} עולים${share}`);
     } },
