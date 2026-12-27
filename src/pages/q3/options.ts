@@ -138,7 +138,7 @@ export const MAP_PIECES: Piece[] = [
 ];
 export const pieceOf = (n: number) => MAP_PIECES.find((p) => n >= p.min && (p.max === undefined || n < p.max));
 
-export interface MapView { zoom: number; center: number[] }
+export interface MapView { zoom: number; center?: number[] }
 export const EUROPE: MapView = { zoom: 4.2, center: [22, 52] };
 
 /** שמות ארצות מוצגים על המפה רק מ-250 עולים בתקופה (אחרת אלפי שמות קטנים היו מכסים את המפה). */
@@ -189,9 +189,9 @@ export function worldOption(values: MapValue[], selected: string[], view: MapVie
         `<br/>שינוי: ${isolateLtr(signedNumber(d.diff))}${pct ? ` (${isolateLtr(pct)})` : ""}<br/>לחצו כדי לבחור`);
     } },
     series: [{
-      type: "map", map: WORLD_MAP, roam: true, scaleLimit: { min: 1, max: 14 }, selectedMode: false, showLegendSymbol: false,
+      type: "map", map: WORLD_MAP, roam: "move", scaleLimit: { min: 1, max: 14 }, selectedMode: false, showLegendSymbol: false,
       left: 0, right: 0, top: 0, bottom: 0,
-      ...(view ? { zoom: view.zoom, center: view.center } : {}),
+      ...(view ? { zoom: view.zoom, ...(view.center ? { center: view.center } : {}) } : {}),
       itemStyle: { areaColor: NO_OLIM, borderColor: "#FFFFFF", borderWidth: 0.5 },
       emphasis: { label: { show: false }, itemStyle: { borderColor: TEXT, borderWidth: 1 } },
       // השם בעברית, בכתב כהה עם הילה לבנה כדי שייקרא גם על הכחול הכהה. אילו שמות מוצגים: chooseLabels.
@@ -335,21 +335,22 @@ export function jobSharesOption(s: JobShares, isPhone: boolean): EChartsOption {
   return {
     ...baseOption(),
     animationDuration: 250, animationDurationUpdate: 250,
-    legend: { show: true, bottom: 0, right: 0, itemWidth: 14, itemHeight: 14, icon: "rect", textStyle: { color: TEXT, fontSize: isPhone ? 12 : 14 },
-      data: SHARE_PARTS.map((p) => p.name) },
+    // מקרא מעל הפס, מימין לשמאל: הסמל מימין לטקסט, והפריט הראשון בקצה הימני
+    legend: { show: true, top: 0, right: 0, align: "right", itemGap: 28, itemWidth: 14, itemHeight: 14, icon: "rect",
+      textStyle: { color: TEXT, fontSize: isPhone ? 12 : 14 }, data: SHARE_PARTS.map((p) => p.name).reverse(), selectedMode: false },
     tooltip: { ...tooltipBase(), trigger: "item", formatter: (p: unknown) => {
       const { seriesIndex } = p as { seriesIndex: number };
       const part = SHARE_PARTS[seriesIndex];
       const n = s[part.key];
       return rtlTooltip(`<b>${part.name}</b><br/>${formatNumber(n)} עולים (${isolateLtr(`${pct(n).toFixed(1)}%`)})`);
     } },
-    grid: { left: 0, right: 0, top: 0, bottom: isPhone ? 64 : 36 },
+    grid: { left: 0, right: 0, top: isPhone ? 52 : 30, bottom: 2 },
     xAxis: { type: "value", min: 0, max: 100, inverse: true, show: false },
     yAxis: { type: "category", data: [""], show: false },
     series: SHARE_PARTS.map((part) => ({
       type: "bar", stack: "all", name: part.name, data: [pct(s[part.key])], barWidth: 34,
       itemStyle: { color: part.color, borderColor: "#FFFFFF", borderWidth: 1 },
-      label: { show: pct(s[part.key]) >= 8, position: "inside", color: part.text, fontFamily: FONT, fontSize: 14, fontWeight: "bold",
+      label: { show: pct(s[part.key]) >= 8, position: "inside", color: part.text, fontFamily: FONT, fontSize: isPhone ? 12 : 14, fontWeight: "bold",
         formatter: () => embedRtl(`${formatNumber(s[part.key])} · ${Math.round(pct(s[part.key]))}%`) },
     })),
   } as EChartsOption;

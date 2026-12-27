@@ -20,6 +20,8 @@ import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
 import RestartAltRounded from "@mui/icons-material/RestartAltRounded";
 import ZoomInMapRounded from "@mui/icons-material/ZoomInMapRounded";
+import AddRounded from "@mui/icons-material/AddRounded";
+import RemoveRounded from "@mui/icons-material/RemoveRounded";
 import CardGrid from "../components/CardGrid";
 import Chart from "../components/Chart";
 import LegendSwatch from "../components/LegendSwatch";
@@ -35,6 +37,7 @@ import { OTHER_LABEL } from "../lib/theme";
 import type { Oleh } from "../lib/types";
 import { MIN_STABLE, buildAgeHist, buildChanges, buildJobCounts, buildJobShares, buildMap, buildMonthly, seriesOfMany, type AgeHist, type AgeWidth, type Change } from "./q3/data";
 import { loadWorld } from "./q3/geo";
+import { REGIONS, regionOf } from "./q3/regions";
 import {
   EUROPE, MAP_PIECES, NO_OLIM, NOT_A_JOB, NOT_WORKING, chooseLabels, type MapChart, JOB_UNKNOWN, jobSharesOption, SEX_COLOR, SEX_NAME, ageHistOption, agePercents, countryFromMap, jobsOption, type JobRow, type SexMode, signedNumber, signedPercent, trendOption, worldOption, type MapView,
 } from "./q3/options";
@@ -71,10 +74,11 @@ export default function Q3Trends() {
     <PageGuide
       steps={[
         <><strong>בוחרים אירוע</strong> בסרגל הכחול, עם החיצים או מהרשימה, או לוחצים על משולש בתרשים 1. אפשר גם לבחור "כל השנים, בלי אירוע".</>,
-        <><strong>לוחצים על ארצות</strong> במפה (אפשר כמה) כדי לראות את הפרטים שלהן מתחת למפה, ואת הגיל, המין והמקצוע של העולים מהן. "ניקוי הבחירה" מחזיר לכל הארצות.</>,
+        <><strong>לוחצים על ארצות</strong> במפה (אפשר כמה), או בוחרים אזור מוצא מעל המפה, כדי לראות את הפרטים מתחת למפה, ואת הגיל, המין והמקצוע של העולים מהן. "ניקוי הבחירה" מחזיר לכל הארצות.</>,
         <><strong>מסננים</strong> שנים, מין וגיל בפאנל הסינון. השנים שבחרתם: {formatYears(years)}.</>,
       ]}
       notes={[
+        { title: "המפה", text: "גוררים כדי להזיז את המפה, ומגדילים או מקטינים בכפתורי הפלוס והמינוס שמעל המפה. גלגלת העכבר גוללת את העמוד ולא את המפה." },
         { title: "תקופות", text: "תקופת אירוע היא 12 חודשים מחודש האירוע. היא מושווית תמיד לתקופה באותו אורך שלפניה, גם אם זו מתחילה לפני השנים שבסינון." },
         { title: "צבעים", text: "בתרשים 1 כחול הוא התקופה שנבחרה ואפור התקופה שלפני. במפה: כחול כהה יותר = יותר עולים. בתרשים הגיל: ורוד-אדום = נשים, כחול = גברים, אפור = כולם." },
         { title: "סביב, לא בגלל", text: "התרשימים מראים מה קרה סביב כל אירוע. הם לא מוכיחים שהאירוע גרם לשינוי." },
@@ -122,7 +126,27 @@ function Q3Body({ rows, win, range, prevRange: ref, onRange, countries, onCountr
   const known = useMemo(() => countries.filter((c) => monthly.byCountry.has(c)), [countries, monthly]);
   useEffect(() => { if (known.length !== countries.length) onCountries(known); }, [known, countries, onCountries]);
   const picked = useMemo(() => (known.length ? new Set(known) : null), [known]);
-  const who = known.length ? known.join(", ") : "כלל העולים";
+  // אזור המוצא של כל ארץ, והארצות של כל אזור (רק ארצות שיש מהן עולים בסינון הנוכחי)
+  const byRegion = useMemo(() => {
+    const sub = new Map<string, string>();
+    for (const r of rows) if (!sub.has(r.country)) sub.set(r.country, r.subcont);
+    const out = new Map<string, string[]>();
+    for (const c of monthly.byCountry.keys()) {
+      const id = regionOf(c, sub.get(c) ?? "");
+      if (id) out.set(id, [...(out.get(id) ?? []), c]);
+    }
+    return out;
+  }, [rows, monthly]);
+  // האזור שנבחר: כשהבחירה היא בדיוק הארצות של אזור אחד
+  const region = REGIONS.find((g) => {
+    const cs = byRegion.get(g.id);
+    return cs && cs.length === known.length && cs.every((c) => known.includes(c));
+  }) ?? null;
+  const who = region ? region.name : known.length > 3 ? `${known.slice(0, 3).join(", ")} ועוד ${known.length - 3}` : known.length ? known.join(", ") : "כלל העולים";
+  const chooseRegion = useCallback((id: string) => {
+    const cs = byRegion.get(id) ?? [];
+    onCountries(region?.id === id ? [] : cs);
+  }, [byRegion, region, onCountries]);
   const toggle = useCallback((c: string | undefined) => {
     if (!c || c === OTHER_LABEL) return;
     onCountries(known.includes(c) ? known.filter((x) => x !== c) : [...known, c]);
@@ -143,9 +167,10 @@ function Q3Body({ rows, win, range, prevRange: ref, onRange, countries, onCountr
       <TrendSection all={all} values={monthly.all} view={view} range={range} prev={ref} eventId={eventId} win={win} isPhone={isPhone}
         onRange={onRange} onEvent={chooseEvent} />
       <MapSection changes={changes?.list ?? null} monthly={monthly} view={view} range={range} prev={ref} eventId={eventId}
-        totNow={changes?.totNow ?? 0} totPrev={changes?.totPrev ?? 0} countries={known} isPhone={isPhone} onCountry={toggle} onClear={clear} />
-      <AgeSection rows={rows} range={range} prev={ref} countries={picked} who={who} isPhone={isPhone} onClear={clear} />
-      <JobsSection rows={rows} range={range} prev={ref} countries={picked} who={who} isPhone={isPhone} onClear={clear} />
+        totNow={changes?.totNow ?? 0} totPrev={changes?.totPrev ?? 0} countries={known} isPhone={isPhone} onCountry={toggle} onClear={clear}
+        who={who} region={region?.id ?? null} regions={byRegion} onRegion={chooseRegion} />
+      <AgeSection rows={rows} range={range} prev={ref} countries={picked} label={region?.name} who={who} isPhone={isPhone} onClear={clear} />
+      <JobsSection rows={rows} range={range} prev={ref} countries={picked} label={region?.name} who={who} isPhone={isPhone} onClear={clear} />
     </>
   );
 }
@@ -281,9 +306,10 @@ function TrendSection({ all, values, view, range, prev, eventId, win, isPhone, o
 interface MapProps {
   changes: Change[] | null; monthly: ReturnType<typeof buildMonthly>; view: Range; range: Range; prev: Range | null; eventId: string | null;
   totNow: number; totPrev: number; countries: string[]; isPhone: boolean; onCountry: (c: string | undefined) => void; onClear: () => void;
+  who: string; region: string | null; regions: Map<string, string[]>; onRegion: (id: string) => void;
 }
 
-function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totPrev, countries, isPhone, onCountry, onClear }: MapProps) {
+function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totPrev, countries, isPhone, onCountry, onClear, who, region, regions, onRegion }: MapProps) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [mapView, setMapView] = useState<MapView | null>(null);
@@ -302,6 +328,12 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
   // מצב הזום נשמר בין ציורים (בחירת ארץ לא מחזירה את המפה לתצוגה המלאה)
   const option = useMemo(() => (ready ? worldOption(values, countries, mapView ?? viewRef.current, prev !== null, isPhone, labeled) : null), [ready, values, countries, mapView, prev, isPhone, labeled]);
   const setBoth = (v: MapView | null) => { viewRef.current = v; setMapView(v); };
+  // זום רק בכפתורים: גלגלת העכבר תמיד גוללת את העמוד. גרירה מזיזה את המפה.
+  const zoomBy = (f: number) => {
+    const cur = viewRef.current;
+    const zoom = Math.min(14, Math.max(1, (cur?.zoom ?? 1) * f));
+    setBoth(zoom === 1 ? null : { zoom, center: cur?.center });
+  };
   const events = {
     click: (p: unknown) => onCountry(countryFromMap((p as { name?: string }).name ?? "")),
     georoam: (_: unknown, chart?: { getOption: () => unknown }) => {
@@ -319,8 +351,8 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
   const sel = useMemo<Change | null>(() => {
     const chosen = list.filter((c) => countries.includes(c.name));
     if (!chosen.length) return null;
-    return { name: chosen.map((c) => c.name).join(", "), nNow: chosen.reduce((t, c) => t + c.nNow, 0), nPrev: chosen.reduce((t, c) => t + c.nPrev, 0), now: 0, prev: 0 };
-  }, [list, countries]);
+    return { name: who, nNow: chosen.reduce((t, c) => t + c.nNow, 0), nPrev: chosen.reduce((t, c) => t + c.nPrev, 0), now: 0, prev: 0 };
+  }, [list, countries, who]);
   // בלי ארץ נבחרת: הארצות שהשתנו הכי הרבה, כקיצור דרך ללחיצה
   const movers = useMemo(() => [...list].sort((a, b) => Math.abs(b.nNow - b.nPrev) - Math.abs(a.nNow - a.nPrev)).slice(0, 6), [list]);
   return (
@@ -328,12 +360,22 @@ function MapSection({ changes, monthly, view, range, prev, eventId, totNow, totP
       title="2. מאיפה?"
       action={
         <Stack direction="row" spacing={1} sx={{ ms: "auto" }}>
+          <IconButton size="small" aria-label="הגדלה" onClick={() => zoomBy(1.6)} sx={{ border: 1, borderColor: "divider" }}><AddRounded fontSize="small" /></IconButton>
+          <IconButton size="small" aria-label="הקטנה" onClick={() => zoomBy(1 / 1.6)} sx={{ border: 1, borderColor: "divider" }}><RemoveRounded fontSize="small" /></IconButton>
           <Button size="small" variant="outlined" startIcon={<ZoomInMapRounded />} onClick={() => setBoth(EUROPE)}>זום לאירופה</Button>
           <Button size="small" startIcon={<RestartAltRounded />} onClick={() => setBoth(null)}>כל העולם</Button>
         </Stack>
       }
     >
       <Stack spacing={1.5}>
+        <Box role="group" aria-label="בחירת אזור מוצא" sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>אזור מוצא:</Typography>
+          {REGIONS.filter((g) => regions.has(g.id)).map((g) => {
+            const on = region === g.id;
+            return <Chip key={g.id} size="small" label={g.name} clickable onClick={() => onRegion(g.id)} aria-pressed={on}
+              variant={on ? "filled" : "outlined"} color={on ? "primary" : "default"} />;
+          })}
+        </Box>
         {failed && <StatusMessage severity="error">לא הצלחנו לטעון את גבולות המדינות.</StatusMessage>}
         {option && (
           <Chart
@@ -398,12 +440,12 @@ function CountryDetail({ c, count, values, view, range, prev, eventId, totNow, t
 
 // ---------- 3. מי? ----------
 
-interface SliceProps { rows: Oleh[]; range: Range; prev: Range | null; countries: Set<string> | null; who: string; isPhone: boolean; onClear: () => void }
+interface SliceProps { rows: Oleh[]; range: Range; prev: Range | null; countries: Set<string> | null; label?: string; who: string; isPhone: boolean; onClear: () => void }
 
 /** כותרת המשנה של תרשימים 3 ו-4: למי התרשים מתייחס, וכפתור לניקוי הבחירה. */
-function WhoChip({ countries, onClear }: { countries: Set<string> | null; onClear: () => void }) {
+function WhoChip({ countries, label, onClear }: { countries: Set<string> | null; label?: string; onClear: () => void }) {
   if (!countries) return <Chip size="small" variant="outlined" label="כל הארצות" />;
-  return <Chip size="small" color="primary" variant="outlined" label={`${countries.size === 1 ? [...countries][0] : `${countries.size} ארצות`} · ניקוי`}
+  return <Chip size="small" color="primary" variant="outlined" label={`${label ?? (countries.size === 1 ? [...countries][0] : `${countries.size} ארצות`)} · ניקוי`}
     onDelete={onClear} onClick={onClear} aria-label="ניקוי הבחירה: כל הארצות" />;
 }
 
@@ -421,7 +463,7 @@ const MODES: { id: SexMode; label: string }[] = [
 ];
 const WIDTHS: { id: AgeWidth; label: string }[] = [{ id: 1, label: "שנה" }, { id: 5, label: "5 שנים" }, { id: 10, label: "10 שנים" }];
 
-function AgeSection({ rows, range, prev, countries, who, isPhone, onClear }: SliceProps) {
+function AgeSection({ rows, range, prev, countries, label, who, isPhone, onClear }: SliceProps) {
   const [mode, setMode] = useState<SexMode>("both");
   const [width, setWidth] = useState<AgeWidth>(10);
   const [note, setNote] = useState<string | null>(null);
@@ -468,7 +510,7 @@ function AgeSection({ rows, range, prev, countries, who, isPhone, onClear }: Sli
   const before = hp ? agePercents(hp, mode) : null;
   const total = h.nW + h.nM;
   return (
-    <Section title="3. גיל העולים בעת העלייה" action={<WhoChip countries={countries} onClear={onClear} />}>
+    <Section title="3. גיל העולים בעת העלייה" action={<WhoChip countries={countries} label={label} onClear={onClear} />}>
       <Stack spacing={1.5}>
         <SmallWarning now={total} prev={hp ? hp.nW + hp.nM : null} />
         <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
@@ -577,7 +619,7 @@ function AgeDetail({ h, series, before, active, locked }: AgeDetailProps) {
 
 // ---------- 4. מקצוע ----------
 
-function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: SliceProps) {
+function JobsSection({ rows, range, prev, countries, label, who, isPhone, onClear }: SliceProps) {
   const now = useMemo(() => buildJobCounts(rows, range, countries, NOT_A_JOB), [rows, range, countries]);
   const before = useMemo(() => (prev ? buildJobCounts(rows, prev, countries, NOT_A_JOB) : null), [rows, prev, countries]);
   const top = useMemo<JobRow[]>(() => [...now.counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, n]) => {
@@ -589,7 +631,7 @@ function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: Sl
   const shares = useMemo(() => buildJobShares(rows, range, countries, NOT_WORKING, JOB_UNKNOWN), [rows, range, countries]);
   const sharesOpt = useMemo(() => jobSharesOption(shares, isPhone), [shares, isPhone]);
   return (
-    <Section title="4. עשרת המקצועות הנפוצים" action={<WhoChip countries={countries} onClear={onClear} />}>
+    <Section title="4. עשרת המקצועות הנפוצים" action={<WhoChip countries={countries} label={label} onClear={onClear} />}>
       <Stack spacing={1.5}>
         {now.withJob < MIN_STABLE && (
           <Alert severity="warning">יש רק {formatNumber(now.withJob)} עולים עם מקצוע רשום. עם פחות מ-{MIN_STABLE} עולים הדירוג לא יציב.</Alert>
@@ -604,7 +646,7 @@ function JobsSection({ rows, range, prev, countries, who, isPhone, onClear }: Sl
           {formatNumber(inTop)} עולים בעשרת המקצועות שבתרשים, ו-{formatNumber(now.withJob - inTop)} בשאר המקצועות. "עובד במקצועות חופשיים" ו"עצמאי" אינם מקצוע מסוים, ולכן אינם בדירוג, אבל הם נספרים בפס למטה עם בעלי המקצוע.
         </Typography>
         <Chart
-          title={`כל העולים לפי מקצוע: ${who}`} option={sharesOpt} height={isPhone ? 130 : 100}
+          title={`כל העולים לפי מקצוע: ${who}`} option={sharesOpt} height={isPhone ? 110 : 84}
           caption="כל העולים בתקופה שנבחרה, בשלוש קבוצות. בריחוף: מספר העולים והאחוז."
         />
       </Stack>
