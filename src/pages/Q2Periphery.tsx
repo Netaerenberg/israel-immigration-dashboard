@@ -46,7 +46,7 @@ export default function Q2Periphery() {
       steps={[
         <><strong>בוחרים שנים</strong>, מין וגיל בפאנל הסינון.</>,
         <><strong>קוראים את הצבע:</strong> כחול = יותר עולים מהצפוי, כתום = פחות.</>,
-        <><strong>לוחצים על תא</strong> כדי לראות למטה את יישובי האשכול.</>,
+        <><strong>לוחצים על שם ארץ</strong> כדי לראות את כל הארץ, <strong>או על תא</strong> כדי לראות אשכול אחד.</>,
       ]}
       notes={[
         { title: "פי 2 מהצפוי", text: "חלקם של עולי הארץ באשכול כפול מחלקו באוכלוסייה." },
@@ -110,14 +110,20 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
   };
 
   const onCellClick = (p: unknown) => {
-    const cell = (p as { data?: { cell?: Cell } }).data?.cell; // אין cell בשורת האוכלוסייה, והיא לא ניתנת לבחירה
+    const e = p as { componentType?: string; value?: string; data?: { cell?: Cell } };
+    // לחיצה על שם ארץ (או על "כלל העולים") בציר: כל הארץ, בלי אשכול
+    if (e.componentType === "yAxis") {
+      if (e.value && countries.includes(e.value)) onSelect({ country: e.value, cluster: null });
+      return;
+    }
+    const cell = e.data?.cell; // אין cell בשורת האוכלוסייה, והיא לא ניתנת לבחירה
     if (cell) onSelect({ country: cell.country, cluster: cell.cluster });
   };
 
   const sankeyTitle = cluster !== null ? `מאין ולאן: עולי ${country} באשכול ${cluster}` : `מאין ולאן: עולי ${country} לפי אשכול ויישוב`;
   const sankeyCaption = emptyPick
     ? `אין לעולי ${country} יישובים באשכול ${picked} בסינון הזה.`
-    : cluster !== null ? "עובי הפס = מספר העולים. ירוק: התא שנבחר במפת החום." : "עובי הפס = מספר העולים. לחיצה על אשכול כאן או על תא במפת החום מציגה את היישובים שלו.";
+    : cluster !== null ? "עובי הפס = מספר העולים. ירוק: התא שנבחר במפת החום." : "עובי הפס = מספר העולים. ירוק במפת החום: הארץ שנבחרה. לחיצה על אשכול כאן או על תא מציגה אשכול אחד.";
 
   if (known.length === 0) return <StatusMessage>אין עולים עם אשכול ידוע בסינון הנוכחי.</StatusMessage>;
 
@@ -128,13 +134,13 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
           option={heatmap}
           height={heatmapHeight(countries.length)}
           onEvents={{ click: onCellClick }}
-          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על תא מסמנת אותו בירוק, ואת היישובים שלו למטה.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
+          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על שם ארץ בוחרת את כל הארץ, ולחיצה על תא בוחרת אשכול אחד.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
         />
       </Section>
       <Section
         title={`${sankeyTitle} (${yearsLabel})`}
         // תמיד באותו מקום, ומושבת כשלא נבחר אשכול, כדי שהכותרת לא תזוז
-        action={<Button size="small" disabled={cluster === null} onClick={() => onSelect({ country, cluster: null })}>כל האשכולות</Button>}
+        action={<Button size="small" disabled={cluster === null} onClick={() => onSelect({ country, cluster: null })}>כל הארץ</Button>}
       >
         {/* key: תרשים חדש בכל בחירה. בציור מחדש של אותו תרשים זרימה, ECharts נכשל כשהעכבר יוצא מפס שכבר לא קיים */}
         <Chart key={`${country}|${cluster}`} option={sankey} height={sankeyHeight} caption={sankeyCaption} onEvents={{ click: onSankeyClick }} />

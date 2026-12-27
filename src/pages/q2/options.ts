@@ -55,8 +55,9 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
     tooltip: { ...baseOption().tooltip, formatter: tooltip },
     grid: { left: 20, right: 30, top: 10, bottom: 90, containLabel: true },
     xAxis: { ...xAxisBase(LABELS.peri), type: "category", data: CLUSTERS.map(String), splitArea: { show: false } },
+    // triggerEvent: לחיצה על שם ארץ בוחרת את כל הארץ (כל האשכולות)
     yAxis: { ...yAxisBase(""), type: "category", data: [...HEADER_ROWS, ...countries], inverse: true, splitLine: { show: false },
-      axisTick: { show: false }, axisLine: { show: false },
+      axisTick: { show: false }, axisLine: { show: false }, triggerEvent: true,
       axisLabel: { color: TEXT, formatter: rowName, rich: { strong: { color: TEXT, fontWeight: "bold" } } } },
     visualMap: [{
       type: "continuous", seriesIndex: 0, min: -LOG_MAX, max: LOG_MAX, dimension: 2,
@@ -101,6 +102,17 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
         itemStyle: { borderColor: "#FFFFFF", borderWidth: 1 },
         emphasis: { disabled: true },
       },
+      // ארץ שלמה נבחרה (בלי אשכול): מסגרת ירוקה סביב כל השורה שלה.
+      // סדרה מותאמת (custom) ולא markArea, כי markArea מצויר מתחת לתאים
+      ...(selCluster === null ? [{
+        type: "custom", silent: true, z: 10, data: [[0, countries.indexOf(selCountry) + HEADER_ROWS.length]],
+        renderItem: (_: unknown, api: { coord: (v: number[]) => number[]; size: (v: number[]) => number[] }) => {
+          const [x, y] = api.coord([0, countries.indexOf(selCountry) + HEADER_ROWS.length]);
+          const [w, h] = api.size([1, 1]);
+          return { type: "rect", shape: { x: x - w / 2, y: y - h / 2, width: w * 10, height: h },
+            style: { fill: "none", stroke: SELECT, lineWidth: 4 } };
+        },
+      }] : []),
     ],
   } as EChartsOption;
 }
