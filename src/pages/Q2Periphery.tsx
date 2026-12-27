@@ -141,16 +141,24 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     ? `אין ל${who} יישובים באשכול ${picked} בסינון הזה.`
     : cluster !== null ? "עובי הפס = מספר העולים. ירוק: התא שנבחר במפת החום." : sel.length > 1 ? "עובי הפס = מספר העולים, וכל ארץ בצבע משלה. לחיצה על שם ארץ נוספת במפת החום מוסיפה אותה." : "עובי הפס = מספר העולים. לחיצה על שם ארץ נוספת במפת החום מוסיפה אותה להשוואה.";
 
+  // כותרת משנה: למה דווקא הארצות האלה. הארצות ממוינות מהגדולה לקטנה, אז האחרונה היא הקטנה שבהן
+  const shownTotals = countries.slice(1).map((c) => cells.filter((x) => x.country === c).reduce((a, x) => a + x.n, 0));
+  const minShown = shownTotals.length ? Math.min(...shownTotals) : 0;
+  const atLeast = minShown >= 1000 ? Math.floor(minShown / 100) * 100 : minShown;
+  const heatmapSub = shownTotals.length
+    ? `${shownTotals.length} ארצות המוצא שמהן עלו הכי הרבה עולים ${/[-,]/.test(yearsLabel) ? "בשנים" : "בשנת"} ${yearsLabel}: מכל אחת לפחות ${formatNumber(atLeast)} עולים.`
+    : undefined;
+
   if (known.length === 0) return <StatusMessage>אין עולים עם אשכול ידוע בסינון הנוכחי.</StatusMessage>;
 
   return (
     <>
-      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`}>
+      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`} sub={heatmapSub}>
         <Chart
           option={heatmap}
           height={heatmapHeight(countries.length)}
           onEvents={{ click: onCellClick, datarangeselected: (p: unknown) => setShown({ ...(p as { selected: Record<number, boolean> }).selected }) }}
-          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על צבע במקרא מסתירה או מחזירה אותו. לחיצה על שם ארץ מוסיפה אותה לבחירה או מסירה, ועל תא בוחרת אשכול.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
+          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. תא מקווקו: פחות מ-${MIN_N} עולים בפועל וגם בצפוי, ולכן היחס בו לא יציב. לחיצה על צבע במקרא מסתירה אותו; לחיצה על שם ארץ מוסיפה אותה לבחירה, ועל תא בוחרת אשכול.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
         />
       </Section>
       <Section

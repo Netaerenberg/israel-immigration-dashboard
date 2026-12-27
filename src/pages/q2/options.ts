@@ -3,7 +3,7 @@ import type { EChartsOption } from "echarts";
 import { CLUSTERS, LABELS } from "../../lib/constants";
 import { embedRtl, formatNumber, formatPercent, rtlTooltip } from "../../lib/format";
 import { DIVERGING, MUTED, TEXT, baseOption, xAxisBase, yAxisBase } from "../../lib/theme";
-import { ALL, COMPARE_COLORS, SELECT_COLOR, isUnstable, type Cell } from "./data";
+import { ALL, COMPARE_COLORS, MIN_N, SELECT_COLOR, isUnstable, type Cell } from "./data";
 
 const SELECT = SELECT_COLOR; // מסגרת התא הנבחר, באותו ירוק של היישובים במפת ישראל
 // שורת הייחוס שמעל הארצות: אחוז תושבי ישראל בכל אשכול, ושורה ריקה שמפרידה בין שני סולמות הצבע
@@ -71,6 +71,18 @@ export function heatmapOption(
       } } },
     // מקרא בקטעים שאפשר ללחוץ עליהם: לחיצה על צבע מסתירה או מחזירה את התאים בטווח הזה (בהירים),
     // כך אפשר למשל להשאיר רק את התאים הכחולים הכהים ("פי 4 ומעלה יותר"). ריחוף על קטע מדגיש את התאים שלו
+    // פריט מקרא לתאים המקווקווים, ליד מקרא הצבעים: ריבוע עם קווים אלכסוניים ותווית
+    graphic: [{
+      type: "group", right: 30, bottom: 6,
+      children: [
+        { type: "rect", shape: { x: 0, y: 0, width: 28, height: 18 }, style: { fill: "#FFFFFF", stroke: "#AEB6BF", lineWidth: 1 } },
+        ...[0, 7, 14, 21].map((d) => ({
+          type: "line" as const, shape: { x1: d, y1: 18, x2: Math.min(d + 7, 28), y2: 18 - Math.min(7, 28 - d) * 18 / 7 },
+          style: { stroke: "#AEB6BF", lineWidth: 1.5 },
+        })),
+        { type: "text", x: -8, y: 9, style: { text: `מקווקו: פחות מ-${MIN_N} עולים`, fill: TEXT, fontSize: 13, align: "right", verticalAlign: "middle" } },
+      ],
+    }],
     visualMap: [{
       type: "piecewise", seriesIndex: 0, dimension: 2, orient: "horizontal", left: "center", bottom: 6,
       selectedMode: "multiple", itemWidth: 28, itemHeight: 18, itemGap: 6, itemSymbol: "rect",
