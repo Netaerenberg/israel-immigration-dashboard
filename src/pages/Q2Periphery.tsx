@@ -17,7 +17,7 @@
 //    (אשכול פריפריאלי קטן היה אחרת חוט דק). לחיצה על אשכול או יישוב בתרשים בוחרת את התא במפת החום.
 //    התרשים החליף תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (נקודות על ציר מספרי).
 import { useMemo, useState } from "react";
-import { Box, Button } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import Chart from "../components/Chart";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
@@ -147,7 +147,7 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     if (cell) onSelect({ countries: !wholeCluster && sel.includes(cell.country) ? sel : [cell.country], cluster: cell.cluster });
   };
 
-  const sankeyTitle = cluster !== null ? `מאין ולאן: ${who} באשכול ${cluster}` : `מאין ולאן: ${who} לפי אשכול ויישוב`;
+  
   const sankeyCaption = emptyPick
     ? `אין ל${who} יישובים באשכול ${picked} בסינון הזה.`
     : cluster !== null ? "עובי הפס = מספר העולים. ירוק: התא שנבחר במפת החום." : sel.length > 1 ? "עובי הפס = מספר העולים, וכל ארץ בצבע משלה. לחיצה על שם ארץ נוספת במפת החום מוסיפה אותה." : "עובי הפס = מספר העולים. לחיצה על שם ארץ נוספת במפת החום מוסיפה אותה להשוואה.";
@@ -160,11 +160,42 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     ? `${shownTotals.length} ארצות המוצא שמהן עלו הכי הרבה עולים ${/[-,]/.test(yearsLabel) ? "בשנים" : "בשנת"} ${yearsLabel}: מכל אחת לפחות ${formatNumber(atLeast)} עולים.`
     : undefined;
 
+  // בחירה לפי אזור מוצא (הסיווג של הלמ"ס): לחיצה על אזור בוחרת יחד את כל הארצות שלו שמוצגות במפת החום
+  const regionOf = useMemo(() => new Map(known.map((r) => [r.country, r.subcont])), [known]);
+  const regions = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const c of countries.slice(1)) {
+      const g = regionOf.get(c);
+      if (!g) continue;
+      if (!m.has(g)) m.set(g, []);
+      m.get(g)!.push(c);
+    }
+    return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
+  }, [countries, regionOf]);
+  const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const activeRegion = !wholeCluster ? regions.find(([, cs]) => sameSet(cs, inView))?.[0] : undefined;
+  const titleWho = activeRegion && inView.length > 1 ? `עולי ${activeRegion} (${inView.length} ארצות)` : who;
+  const regionPicker = (
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mb: 1.5 }}>
+      <Typography component="span" sx={{ fontWeight: 600, fontSize: "0.95rem" }}>בחירה לפי אזור:</Typography>
+      {regions.map(([g, cs]) => (
+        <Button
+          key={g} size="small" variant={activeRegion === g ? "contained" : "outlined"}
+          aria-pressed={activeRegion === g}
+          onClick={() => onSelect(activeRegion === g ? { countries: [], cluster: null } : { countries: cs, cluster: null })}
+        >
+          {g} ({cs.length})
+        </Button>
+      ))}
+    </Box>
+  );
+
   if (known.length === 0) return <StatusMessage>אין עולים עם אשכול ידוע בסינון הנוכחי.</StatusMessage>;
 
   return (
     <>
       <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`} sub={heatmapSub}>
+        {regionPicker}
         {/* הסבר קצר על הלחיצות, כל אפשרות במסגרת משלה, מעל התרשים */}
         <Box component="ul" aria-label="מה אפשר ללחוץ" sx={{ display: "flex", flexWrap: "wrap", gap: 1, listStyle: "none", p: 0, m: 0, mb: 1.5 }}>
           {[
@@ -186,7 +217,7 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
         />
       </Section>
       <Section
-        title={`${sankeyTitle} (${yearsLabel})`}
+        title={`${cluster !== null ? `מאין ולאן: ${titleWho} באשכול ${cluster}` : `מאין ולאן: ${titleWho} לפי אשכול ויישוב`} (${yearsLabel})`}
         // תמיד באותו מקום, ומושבת כשלא נבחר אשכול, כדי שהכותרת לא תזוז
         action={<Button size="small" disabled={cluster === null} onClick={() => onSelect({ countries: wholeCluster ? [] : sel, cluster: null })}>כל האשכולות</Button>}
       >
