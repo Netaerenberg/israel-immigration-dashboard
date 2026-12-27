@@ -15,7 +15,12 @@ export const COMPARE_COLORS = ["#6A3D9A", "#B8336A", "#8C564B", "#1F78B4", "#336
 
 /** הארץ והאשכול שנבחרו במפת החום. cluster = null: נבחרה ארץ בלי אשכול. */
 /** הבחירה בעמוד: ארץ אחת או יותר (לחיצה על שמות הארצות), ואשכול אחד או אף אחד (= כל האשכולות). */
-export interface Selection { countries: string[]; cluster: number | null }
+export interface Selection {
+  countries: string[];
+  cluster: number | null;
+  /** נבחר אשכול שלם (לחיצה על מספר האשכול): כל הארצות שבמפת החום, באשכול הזה */
+  wholeCluster?: boolean;
+}
 
 export interface Cell {
   country: string;
