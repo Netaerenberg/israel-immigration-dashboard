@@ -45,8 +45,8 @@ export default function Q2Periphery() {
     <PageGuide
       steps={[
         <><strong>בוחרים שנים</strong>, מין וגיל בפאנל הסינון.</>,
-        <><strong>קוראים את הצבע:</strong> כחול = יותר עולים מהצפוי, כתום = פחות.</>,
-        <><strong>לוחצים על שם ארץ</strong> כדי לראות את כל הארץ, <strong>או על תא</strong> כדי לראות אשכול אחד.</>,
+        <><strong>קוראים את הצבע:</strong> כחול = יותר עולים מהצפוי, כתום = פחות. לחיצה על צבע במקרא מסתירה אותו, ולחיצה נוספת מחזירה.</>,
+        <><strong>לוחצים על שמות ארצות</strong> כדי לבחור אחת או כמה במקביל, <strong>ועל תא</strong> כדי לראות אשכול אחד.</>,
       ]}
       notes={[
         { title: "פי 2 מהצפוי", text: "חלקם של עולי הארץ באשכול כפול מחלקו באוכלוסייה." },
@@ -92,38 +92,54 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
   const missing = rows.length - known.length;
 
   const { countries, cells } = useMemo(() => buildCells(known, population), [known, population]);
-  // ברירת המחדל: הארץ הגדולה ביותר (האיבר הראשון ברשימה הוא "כלל העולים")
-  const country = selected && countries.includes(selected.country) ? selected.country : countries[1] ?? ALL;
-  const picked = selected?.country === country ? selected.cluster : null;
-  // אשכול שנבחר אבל אין בו יישובים של הארץ בסינון הנוכחי (למשל אחרי בחירת שנה): לא מדגישים כלום
+  // הארצות שנבחרו (רק כאלה שמוצגות). ברירת המחדל: הארץ הגדולה ביותר (האיבר הראשון ברשימה הוא "כלל העולים")
+  const inView = (selected?.countries ?? []).filter((c) => countries.includes(c));
+  const sel = inView.length ? inView : [countries[1] ?? ALL];
+  const picked = inView.length ? selected!.cluster : null;
+  // אשכול שנבחר אבל אין בו יישובים של אף ארץ שנבחרה בסינון הנוכחי (למשל אחרי בחירת שנה): לא מדגישים כלום
   const emptyPick =
-    picked !== null && !known.some((r) => (country === ALL || r.country === country) && r.peri === picked);
+    picked !== null && !known.some((r) => (sel.includes(ALL) || sel.includes(r.country)) && r.peri === picked);
   const cluster = emptyPick ? null : picked;
+  const names = sel.join(", ");
+  const who = sel.includes(ALL) ? "כלל העולים" : `עולי ${names}`;
 
-  const heatmap = useMemo(() => heatmapOption(countries, cells, country, cluster, isPhone), [countries, cells, country, cluster, isPhone]);
-  const sankey = useMemo(() => sankeyOption(known, country, cluster), [known, country, cluster]);
+  const [shown, setShown] = useState<Record<number, boolean>>({}); // קטעי המקרא שמוצגים
+  const heatmap = useMemo(
+    () => heatmapOption(countries, cells, sel, cluster, isPhone, shown),
+    [countries, cells, sel.join("|"), cluster, isPhone, shown],
+  );
+  const sankey = useMemo(() => sankeyOption(known, sel, cluster), [known, sel.join("|"), cluster]);
   // הקישור עובד בשני הכיוונים: לחיצה על אשכול או על יישוב בתרשים הזרימה בוחרת את התא המתאים במפת החום
   const onSankeyClick = (p: unknown) => {
     const d = (p as { dataType?: string; data?: { k?: number; name?: string } });
     if (d.dataType !== "node") return;
-    if (d.data?.k) onSelect({ country, cluster: d.data.k });
+    if (d.data?.k) onSelect({ countries: sel, cluster: d.data.k });
   };
 
   const onCellClick = (p: unknown) => {
     const e = p as { componentType?: string; value?: string; data?: { cell?: Cell } };
-    // לחיצה על שם ארץ (או על "כלל העולים") בציר: כל הארץ, בלי אשכול
+    // לחיצה על שם ארץ בציר מוסיפה אותה לבחירה או מסירה אותה, כדי להשוות כמה ארצות במקביל.
+    // "כלל העולים" נבחר לבד, כי הוא כולל את כל הארצות
     if (e.componentType === "yAxis") {
-      if (e.value && countries.includes(e.value)) onSelect({ country: e.value, cluster: null });
+      const c = e.value;
+      if (!c || !countries.includes(c)) return;
+      let next: string[];
+      if (c === ALL || inView.length === 0) next = [c]; // הלחיצה הראשונה מחליפה את ברירת המחדל
+      else if (sel.includes(c)) next = sel.filter((x) => x !== c);
+      else next = [...sel.filter((x) => x !== ALL), c];
+      if (next.length === 0) return; // תמיד נשארת לפחות ארץ אחת
+      onSelect({ countries: next, cluster });
       return;
     }
+    // לחיצה על תא: האשכול שלו. אם הארץ כבר בבחירה, הבחירה נשמרת; אחרת עוברים לארץ הזו בלבד
     const cell = e.data?.cell; // אין cell בשורת האוכלוסייה, והיא לא ניתנת לבחירה
-    if (cell) onSelect({ country: cell.country, cluster: cell.cluster });
+    if (cell) onSelect({ countries: sel.includes(cell.country) ? sel : [cell.country], cluster: cell.cluster });
   };
 
-  const sankeyTitle = cluster !== null ? `מאין ולאן: עולי ${country} באשכול ${cluster}` : `מאין ולאן: עולי ${country} לפי אשכול ויישוב`;
+  const sankeyTitle = cluster !== null ? `מאין ולאן: ${who} באשכול ${cluster}` : `מאין ולאן: ${who} לפי אשכול ויישוב`;
   const sankeyCaption = emptyPick
-    ? `אין לעולי ${country} יישובים באשכול ${picked} בסינון הזה.`
-    : cluster !== null ? "עובי הפס = מספר העולים. ירוק: התא שנבחר במפת החום." : "עובי הפס = מספר העולים. ירוק במפת החום: הארץ שנבחרה. לחיצה על אשכול כאן או על תא מציגה אשכול אחד.";
+    ? `אין ל${who} יישובים באשכול ${picked} בסינון הזה.`
+    : cluster !== null ? "עובי הפס = מספר העולים. ירוק: התא שנבחר במפת החום." : sel.length > 1 ? "עובי הפס = מספר העולים, וכל ארץ בצבע משלה. לחיצה על שם ארץ נוספת במפת החום מוסיפה אותה." : "עובי הפס = מספר העולים. לחיצה על שם ארץ נוספת במפת החום מוסיפה אותה להשוואה.";
 
   if (known.length === 0) return <StatusMessage>אין עולים עם אשכול ידוע בסינון הנוכחי.</StatusMessage>;
 
@@ -133,17 +149,17 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
         <Chart
           option={heatmap}
           height={heatmapHeight(countries.length)}
-          onEvents={{ click: onCellClick }}
-          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על שם ארץ בוחרת את כל הארץ, ולחיצה על תא בוחרת אשכול אחד.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
+          onEvents={{ click: onCellClick, datarangeselected: (p: unknown) => setShown({ ...(p as { selected: Record<number, boolean> }).selected }) }}
+          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על צבע במקרא מסתירה או מחזירה אותו. לחיצה על שם ארץ מוסיפה אותה לבחירה או מסירה, ועל תא בוחרת אשכול.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
         />
       </Section>
       <Section
         title={`${sankeyTitle} (${yearsLabel})`}
         // תמיד באותו מקום, ומושבת כשלא נבחר אשכול, כדי שהכותרת לא תזוז
-        action={<Button size="small" disabled={cluster === null} onClick={() => onSelect({ country, cluster: null })}>כל הארץ</Button>}
+        action={<Button size="small" disabled={cluster === null} onClick={() => onSelect({ countries: sel, cluster: null })}>כל האשכולות</Button>}
       >
         {/* key: תרשים חדש בכל בחירה. בציור מחדש של אותו תרשים זרימה, ECharts נכשל כשהעכבר יוצא מפס שכבר לא קיים */}
-        <Chart key={`${country}|${cluster}`} option={sankey} height={sankeyHeight} caption={sankeyCaption} onEvents={{ click: onSankeyClick }} />
+        <Chart key={`${names}|${cluster}`} option={sankey} height={sankeyHeight} caption={sankeyCaption} onEvents={{ click: onSankeyClick }} />
       </Section>
     </>
   );
