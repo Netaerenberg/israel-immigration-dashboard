@@ -13,7 +13,7 @@ export const REGIONS: Region[] = [
   { id: "north_africa", name: "צפון אפריקה" },
   { id: "subsaharan", name: "אפריקה שמדרום לסהרה" },
   { id: "asia", name: "אסיה והמזרח התיכון" },
-  { id: "oceania", name: "אוקיאניה" },
+  { id: "oceania", name: "אוסטרליה וניו זילנד" },
 ];
 
 /** 15 הרפובליקות של ברית המועצות לשעבר, והרשומה "בריה"מ" עצמה. */
