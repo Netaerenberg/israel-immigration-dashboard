@@ -18,6 +18,7 @@
 //    התרשים החליף תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (נקודות על ציר מספרי).
 import { useMemo, useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
+import RestartAltRounded from "@mui/icons-material/RestartAltRounded";
 import Chart from "../components/Chart";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
@@ -83,7 +84,7 @@ interface Q2ChartsProps {
   population: PopulationShares;
   yearsLabel: string;
   selected: Selection | null;
-  onSelect: (s: Selection) => void;
+  onSelect: (s: Selection | null) => void;
 }
 
 function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2ChartsProps) {
@@ -175,8 +176,20 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
   const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const activeRegion = !wholeCluster ? regions.find(([, cs]) => sameSet(cs, inView))?.[0] : undefined;
   const titleWho = activeRegion && inView.length > 1 ? `עולי ${activeRegion} (${inView.length} ארצות)` : who;
+  // איפוס: מחזיר את ברירת המחדל (הארץ הגדולה, כל האשכולות) ומחזיר צבעים שהוסתרו במקרא.
+  // תמיד באותו מקום, ומושבת כשאין מה לאפס, כדי ששום דבר לא יזוז
+  const hiddenColors = Object.values(shown).some((v) => v === false);
+  const nothingPicked = !selected && !hiddenColors;
+  const resetPick = () => {
+    onSelect(null);
+    setShown({});
+  };
+  const resetButton = (
+    <Button size="small" startIcon={<RestartAltRounded />} disabled={nothingPicked} onClick={resetPick}>איפוס בחירה</Button>
+  );
   const regionPicker = (
     <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mb: 1.5 }}>
+
       <Typography component="span" sx={{ fontWeight: 600, fontSize: "0.95rem" }}>בחירה לפי אזור:</Typography>
       {regions.map(([g, cs]) => (
         <Button
@@ -194,7 +207,7 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
 
   return (
     <>
-      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`} sub={heatmapSub}>
+      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`} sub={heatmapSub} action={resetButton}>
         {regionPicker}
         {/* הסבר קצר על הלחיצות, כל אפשרות במסגרת משלה, מעל התרשים */}
         <Box component="ul" aria-label="מה אפשר ללחוץ" sx={{ display: "flex", flexWrap: "wrap", gap: 1, listStyle: "none", p: 0, m: 0, mb: 1.5 }}>
