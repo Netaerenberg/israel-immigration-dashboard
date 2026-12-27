@@ -3,7 +3,9 @@ import { populationBaseline } from "../../lib/data";
 import type { Oleh, PopulationShares } from "../../lib/types";
 
 export const MIN_N = 30; // מתחת לזה (גם בפועל וגם בצפוי) היחס לא יציב (טעות יחסית של כ-1/שורש n)
-const TOP_COUNTRIES = 15;
+/** כמה ארצות אפשר להציג במפת החום (הגדולות בסינון). ברירת המחדל: 15 */
+export const COUNTRY_COUNTS = [5, 10, 15, 25] as const;
+export const DEFAULT_COUNTRIES = 15;
 export const ALL = "כלל העולים";
 /** צבע הבחירה, משותף למפת החום ולמפת ישראל: מסגרת התא שנבחר והיישובים שלו במפה.
  * ירוק (Okabe-Ito), שלא משמש לשום דבר אחר בעמוד: כתום וכחול שמורים ליחס במפת החום. */
@@ -23,15 +25,15 @@ export interface Cell {
 }
 export const isUnstable = (c: Cell) => c.n < MIN_N && c.expected < MIN_N;
 
-/** לכל ארץ (15 הגדולות בסינון, ו"כלל העולים" למעלה) ולכל אשכול: מספר, שיעור ויחס. */
-export function buildCells(rows: Oleh[], population: PopulationShares) {
+/** לכל ארץ (הגדולות בסינון, כמה שהמשתמש בחר, ו"כלל העולים" למעלה) ולכל אשכול: מספר, שיעור ויחס. */
+export function buildCells(rows: Oleh[], population: PopulationShares, topN: number = DEFAULT_COUNTRIES) {
   const byCountry = new Map<string, Oleh[]>();
   for (const r of rows) {
     const list = byCountry.get(r.country);
     if (list) list.push(r);
     else byCountry.set(r.country, [r]);
   }
-  const top = [...byCountry.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, TOP_COUNTRIES);
+  const top = [...byCountry.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, topN);
   const groups: [string, Oleh[]][] = [[ALL, rows], ...top];
   const cells = groups.flatMap(([country, list]) => {
     const total = list.length;

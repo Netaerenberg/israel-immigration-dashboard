@@ -17,7 +17,7 @@
 //    (אשכול פריפריאלי קטן היה אחרת חוט דק). לחיצה על אשכול או יישוב בתרשים בוחרת את התא במפת החום.
 //    התרשים החליף תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (נקודות על ציר מספרי).
 import { useMemo, useState } from "react";
-import { Button } from "@mui/material";
+import { Button, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import Chart from "../components/Chart";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
@@ -29,7 +29,7 @@ import { useIsPhone } from "../hooks/useIsPhone";
 import { usePopulationShares } from "../lib/data";
 import { formatNumber, formatYears } from "../lib/format";
 import type { Oleh, PopulationShares } from "../lib/types";
-import { ALL, MIN_N, buildCells, type Cell, type Selection } from "./q2/data";
+import { ALL, COUNTRY_COUNTS, DEFAULT_COUNTRIES, MIN_N, buildCells, type Cell, type Selection } from "./q2/data";
 import { sankeyHeight, sankeyOption } from "./q2/sankey";
 import { heatmapHeight, heatmapOption } from "./q2/options";
 
@@ -45,7 +45,7 @@ export default function Q2Periphery() {
     <PageGuide
       steps={[
         <><strong>בוחרים שנים</strong>, מין וגיל בפאנל הסינון.</>,
-        <><strong>קוראים את הצבע:</strong> כחול = יותר עולים מהצפוי, כתום = פחות.</>,
+        <><strong>קוראים את הצבע:</strong> כחול = יותר עולים מהצפוי, כתום = פחות. לחיצה על צבע במקרא מסתירה אותו, ולחיצה נוספת מחזירה.</>,
         <><strong>לוחצים על שם ארץ</strong> כדי לראות את כל הארץ, <strong>או על תא</strong> כדי לראות אשכול אחד.</>,
       ]}
       notes={[
@@ -91,7 +91,16 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
   const known = useMemo(() => rows.filter((r) => r.peri !== null), [rows]);
   const missing = rows.length - known.length;
 
-  const { countries, cells } = useMemo(() => buildCells(known, population), [known, population]);
+  const [topN, setTopN] = useState<number>(DEFAULT_COUNTRIES); // כמה ארצות להציג במפת החום
+  const { countries, cells } = useMemo(() => buildCells(known, population, topN), [known, population, topN]);
+  const countPicker = (
+    <ToggleButtonGroup
+      exclusive size="small" color="primary" aria-label="כמה ארצות להציג" value={topN}
+      onChange={(_, v: number | null) => v && setTopN(v)}
+    >
+      {COUNTRY_COUNTS.map((n) => <ToggleButton key={n} value={n}>{n} ארצות</ToggleButton>)}
+    </ToggleButtonGroup>
+  );
   // ברירת המחדל: הארץ הגדולה ביותר (האיבר הראשון ברשימה הוא "כלל העולים")
   const country = selected && countries.includes(selected.country) ? selected.country : countries[1] ?? ALL;
   const picked = selected?.country === country ? selected.cluster : null;
@@ -100,7 +109,11 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
     picked !== null && !known.some((r) => (country === ALL || r.country === country) && r.peri === picked);
   const cluster = emptyPick ? null : picked;
 
-  const heatmap = useMemo(() => heatmapOption(countries, cells, country, cluster, isPhone), [countries, cells, country, cluster, isPhone]);
+  const [shown, setShown] = useState<Record<number, boolean>>({}); // קטעי המקרא שמוצגים
+  const heatmap = useMemo(
+    () => heatmapOption(countries, cells, country, cluster, isPhone, shown),
+    [countries, cells, country, cluster, isPhone, shown],
+  );
   const sankey = useMemo(() => sankeyOption(known, country, cluster), [known, country, cluster]);
   // הקישור עובד בשני הכיוונים: לחיצה על אשכול או על יישוב בתרשים הזרימה בוחרת את התא המתאים במפת החום
   const onSankeyClick = (p: unknown) => {
@@ -129,12 +142,12 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
 
   return (
     <>
-      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`}>
+      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`} action={countPicker}>
         <Chart
           option={heatmap}
           height={heatmapHeight(countries.length)}
-          onEvents={{ click: onCellClick }}
-          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על שם ארץ בוחרת את כל הארץ, ולחיצה על תא בוחרת אשכול אחד.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
+          onEvents={{ click: onCellClick, datarangeselected: (p: unknown) => setShown({ ...(p as { selected: Record<number, boolean> }).selected }) }}
+          caption={`כחול: יותר עולים מהצפוי. כתום: פחות. לחיצה על צבע במקרא מסתירה או מחזירה אותו. לחיצה על שם ארץ בוחרת את כל הארץ, ועל תא אשכול אחד.${missing ? ` ${formatNumber(missing)} עולים ביישובים בלי מדד אינם נכללים.` : ""}`}
         />
       </Section>
       <Section

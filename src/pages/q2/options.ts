@@ -9,14 +9,17 @@ const SELECT = SELECT_COLOR; // מסגרת התא הנבחר, באותו ירו�
 // שורת הייחוס שמעל הארצות: אחוז תושבי ישראל בכל אשכול, ושורה ריקה שמפרידה בין שני סולמות הצבע
 const POP_ROW = "תושבי ישראל (%)";
 const HEADER_ROWS = [POP_ROW, ""];
-const LOG_MAX = 3; // קצה הסולם: פי 8 יותר או פחות
+const LOG_MAX = 3; // קצה הסולם: פי 8 יותר או פחות (מעבר לזה התא נצבע כמו הקצה)
 
 /** גובה מפת החום: שורות הארצות, שורת האוכלוסייה והרווח שמתחתיה, ומקום לציר ולמקרא. */
-export const heatmapHeight = (nCountries: number) => 100 + (nCountries + HEADER_ROWS.length) * 30;
+export const heatmapHeight = (nCountries: number) => 110 + (nCountries + HEADER_ROWS.length) * 30;
 
 const times = (r: number) => (r >= 1 ? `פי ${r.toFixed(1)} מהצפוי` : r > 0 ? `פי ${(1 / r).toFixed(1)} פחות מהצפוי` : "אין עולים");
 
-export function heatmapOption(countries: string[], cells: Cell[], selCountry: string, selCluster: number | null, isPhone: boolean): EChartsOption {
+export function heatmapOption(
+  countries: string[], cells: Cell[], selCountry: string, selCluster: number | null, isPhone: boolean,
+  shown: Record<number, boolean> = {}, // אילו קטעים במקרא מוצגים (לפי מספר הקטע). חסר = מוצג
+): EChartsOption {
   const point = (c: Cell) => [c.cluster - 1, countries.indexOf(c.country) + HEADER_ROWS.length];
   const isSel = (c: Cell) => c.country === selCountry && c.cluster === selCluster;
   // התא הנבחר מצויר אחרון, כדי שהתאים השכנים לא יכסו את המסגרת שלו
@@ -59,11 +62,22 @@ export function heatmapOption(countries: string[], cells: Cell[], selCountry: st
     yAxis: { ...yAxisBase(""), type: "category", data: [...HEADER_ROWS, ...countries], inverse: true, splitLine: { show: false },
       axisTick: { show: false }, axisLine: { show: false }, triggerEvent: true,
       axisLabel: { color: TEXT, formatter: rowName, rich: { strong: { color: TEXT, fontWeight: "bold" } } } },
+    // מקרא בקטעים שאפשר ללחוץ עליהם: לחיצה על צבע מסתירה או מחזירה את התאים בטווח הזה (בהירים),
+    // כך אפשר למשל להשאיר רק את התאים הכחולים הכהים ("פי 4 ומעלה יותר"). ריחוף על קטע מדגיש את התאים שלו
     visualMap: [{
-      type: "continuous", seriesIndex: 0, min: -LOG_MAX, max: LOG_MAX, dimension: 2,
-      inRange: { color: DIVERGING }, orient: "horizontal", left: "center", bottom: 10,
-      text: ["פי 8 יותר", "פי 8 פחות"], calculable: false, itemHeight: 220,
-      textStyle: { color: TEXT },
+      type: "piecewise", seriesIndex: 0, dimension: 2, orient: "horizontal", left: "center", bottom: 6,
+      selectedMode: "multiple", itemWidth: 28, itemHeight: 18, itemGap: 6, itemSymbol: "rect",
+      textStyle: { color: TEXT, fontSize: 13 },
+      pieces: [
+        { min: 2, color: DIVERGING[6], label: "פי 4+ יותר" },
+        { min: 1, max: 2, color: DIVERGING[5], label: "פי 2-4 יותר" },
+        { min: 0, max: 1, color: DIVERGING[4], label: "עד פי 2 יותר" },
+        { min: -1, max: 0, color: DIVERGING[2], label: "עד פי 2 פחות" },
+        { min: -2, max: -1, color: DIVERGING[1], label: "פי 2-4 פחות" },
+        { max: -2, color: DIVERGING[0], label: "פי 4+ פחות" },
+      ],
+      outOfRange: { color: "#F5F6F7" },
+      selected: shown, // נשמר בעמוד, כדי שלחיצה על תא (שמציירת את המפה מחדש) לא תחזיר צבעים שהוסתרו
     }, {
       // ECharts דורש visualMap לכל סדרת heatmap (אחרת העמוד קורס בסביבת הפיתוח). לתאים הלא יציבים: לבן קבוע
       type: "continuous", seriesIndex: 1, min: -1, max: 1, dimension: 2, show: false, inRange: { color: ["#FFFFFF", "#FFFFFF"] },
