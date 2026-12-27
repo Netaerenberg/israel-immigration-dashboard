@@ -17,7 +17,7 @@
 //    (אשכול פריפריאלי קטן היה אחרת חוט דק). לחיצה על אשכול או יישוב בתרשים בוחרת את התא במפת החום.
 //    התרשים החליף תרשים פיזור לפי ערך המדד, בעקבות הערת המרצה (נקודות על ציר מספרי).
 import { useMemo, useState } from "react";
-import { Button, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { Autocomplete, Box, Button, Chip, TextField } from "@mui/material";
 import Chart from "../components/Chart";
 import PageGuide from "../components/PageGuide";
 import { ContentSkeleton } from "../components/PageSkeleton";
@@ -29,7 +29,7 @@ import { useIsPhone } from "../hooks/useIsPhone";
 import { usePopulationShares } from "../lib/data";
 import { formatNumber, formatYears } from "../lib/format";
 import type { Oleh, PopulationShares } from "../lib/types";
-import { ALL, COUNTRY_COUNTS, DEFAULT_COUNTRIES, MIN_N, buildCells, type Cell, type Selection } from "./q2/data";
+import { ALL, MIN_N, buildCells, countryOptions, type Cell, type Selection } from "./q2/data";
 import { sankeyHeight, sankeyOption } from "./q2/sankey";
 import { heatmapHeight, heatmapOption } from "./q2/options";
 
@@ -91,15 +91,32 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
   const known = useMemo(() => rows.filter((r) => r.peri !== null), [rows]);
   const missing = rows.length - known.length;
 
-  const [topN, setTopN] = useState<number>(DEFAULT_COUNTRIES); // כמה ארצות להציג במפת החום
-  const { countries, cells } = useMemo(() => buildCells(known, population, topN), [known, population, topN]);
-  const countPicker = (
-    <ToggleButtonGroup
-      exclusive size="small" color="primary" aria-label="כמה ארצות להציג" value={topN}
-      onChange={(_, v: number | null) => v && setTopN(v)}
-    >
-      {COUNTRY_COUNTS.map((n) => <ToggleButton key={n} value={n}>{n} ארצות</ToggleButton>)}
-    </ToggleButtonGroup>
+  // הארצות שמוצגות במפת החום. null = ברירת המחדל (15 הגדולות בסינון); אחרת הרשימה שהמשתמש בחר
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const options = useMemo(() => countryOptions(known), [known]);
+  const { countries, cells } = useMemo(() => buildCells(known, population, chosen), [known, population, chosen]);
+  const sizeOf = useMemo(() => new Map(options.map((o) => [o.country, o.n])), [options]);
+  const countryPicker = (
+    // רוחב קבוע ותגיות מוגבלות, כדי שהוספה או הסרה של ארץ לא תזיז את שאר העמוד
+    <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", width: { xs: "100%", md: 560 } }}>
+      <Autocomplete
+        multiple size="small" disableCloseOnSelect limitTags={4} sx={{ flex: 1 }}
+        options={options.map((o) => o.country)}
+        value={countries.slice(1)} // בלי "כלל העולים", שמוצג תמיד
+        onChange={(_, v) => setChosen(v)} // רשימה ריקה = רק "כלל העולים"
+        getOptionLabel={(c) => c}
+        renderOption={(props, c) => (
+          <li {...props} key={c}>{c} ({(sizeOf.get(c) ?? 0).toLocaleString("he-IL")})</li>
+        )}
+        renderValue={(value, getItemProps) =>
+          value.map((c, i) => <Chip {...getItemProps({ index: i })} key={c} label={c} size="small" />)}
+        renderInput={(params) => <TextField {...params} label="ארצות להצגה" placeholder="הוספת ארץ" />}
+        noOptionsText="אין ארץ בשם הזה"
+      />
+      <Button size="small" disabled={chosen === null} onClick={() => setChosen(null)} sx={{ mt: 0.5, flexShrink: 0 }}>
+        15 הגדולות
+      </Button>
+    </Box>
   );
   // ברירת המחדל: הארץ הגדולה ביותר (האיבר הראשון ברשימה הוא "כלל העולים")
   const country = selected && countries.includes(selected.country) ? selected.country : countries[1] ?? ALL;
@@ -142,7 +159,7 @@ function Q2Charts({ rows, population, yearsLabel, selected, onSelect }: Q2Charts
 
   return (
     <>
-      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`} action={countPicker}>
+      <Section title={`ייצוג ארצות המוצא באשכולות הפריפריאליות ביחס לאוכלוסייה (${yearsLabel})`} action={countryPicker}>
         <Chart
           option={heatmap}
           height={heatmapHeight(countries.length)}

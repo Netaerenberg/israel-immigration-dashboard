@@ -3,8 +3,7 @@ import { populationBaseline } from "../../lib/data";
 import type { Oleh, PopulationShares } from "../../lib/types";
 
 export const MIN_N = 30; // מתחת לזה (גם בפועל וגם בצפוי) היחס לא יציב (טעות יחסית של כ-1/שורש n)
-/** כמה ארצות אפשר להציג במפת החום (הגדולות בסינון). ברירת המחדל: 15 */
-export const COUNTRY_COUNTS = [5, 10, 15, 25] as const;
+/** כמה ארצות מוצגות במפת החום כשהמשתמש לא בחר ארצות בעצמו: הגדולות בסינון */
 export const DEFAULT_COUNTRIES = 15;
 export const ALL = "כלל העולים";
 /** צבע הבחירה, משותף למפת החום ולמפת ישראל: מסגרת התא שנבחר והיישובים שלו במפה.
@@ -25,15 +24,26 @@ export interface Cell {
 }
 export const isUnstable = (c: Cell) => c.n < MIN_N && c.expected < MIN_N;
 
-/** לכל ארץ (הגדולות בסינון, כמה שהמשתמש בחר, ו"כלל העולים" למעלה) ולכל אשכול: מספר, שיעור ויחס. */
-export function buildCells(rows: Oleh[], population: PopulationShares, topN: number = DEFAULT_COUNTRIES) {
+/** כל הארצות בסינון, מהגדולה לקטנה, עם מספר העולים מכל אחת (לרשימת הבחירה). */
+export function countryOptions(rows: Oleh[]): { country: string; n: number }[] {
+  const n = new Map<string, number>();
+  for (const r of rows) n.set(r.country, (n.get(r.country) ?? 0) + 1);
+  return [...n.entries()].map(([country, k]) => ({ country, n: k })).sort((a, b) => b.n - a.n);
+}
+
+/**
+ * לכל ארץ ולכל אשכול: מספר, שיעור ויחס. "כלל העולים" תמיד למעלה.
+ * picked: הארצות שהמשתמש בחר (מוצגות מהגדולה לקטנה). null = ברירת המחדל, 15 הגדולות בסינון.
+ */
+export function buildCells(rows: Oleh[], population: PopulationShares, picked: string[] | null = null) {
   const byCountry = new Map<string, Oleh[]>();
   for (const r of rows) {
     const list = byCountry.get(r.country);
     if (list) list.push(r);
     else byCountry.set(r.country, [r]);
   }
-  const top = [...byCountry.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, topN);
+  const sorted = [...byCountry.entries()].sort((a, b) => b[1].length - a[1].length);
+  const top = picked ? sorted.filter(([c]) => picked.includes(c)) : sorted.slice(0, DEFAULT_COUNTRIES);
   const groups: [string, Oleh[]][] = [[ALL, rows], ...top];
   const cells = groups.flatMap(([country, list]) => {
     const total = list.length;
